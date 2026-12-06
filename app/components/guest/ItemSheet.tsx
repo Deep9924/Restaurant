@@ -1,0 +1,103 @@
+"use client";
+import { useState } from "react";
+import { Check, Minus, Plus } from "lucide-react";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { money } from "@/components/shared/format";
+import { inputCls } from "@/components/shared/primitives";
+import type { GuestCartLine, MenuItem, ModifierGroup, ModifierOption } from "@/lib/client/types";
+
+const NOTE_CHIPS = ["No onion", "Extra spicy", "Less salt", "Allergy — see note"];
+
+export function ItemSheet({ item, brand, onClose, onAdd }: { item: MenuItem; brand: string; onClose: () => void; onAdd: (l: GuestCartLine) => void }) {
+  const [qty, setQty] = useState(1);
+  const [sel, setSel] = useState<Record<number, number[]>>({});
+  const [chips, setChips] = useState<string[]>([]);
+  const [notes, setNotes] = useState("");
+  const [allergen, setAllergen] = useState("");
+  const toggle = (g: ModifierGroup, opt: ModifierOption) => {
+    const cur = sel[g.id] ?? [];
+    if (cur.includes(opt.id)) setSel({ ...sel, [g.id]: cur.filter((x) => x !== opt.id) });
+    else if (g.maxPicks <= 1) setSel({ ...sel, [g.id]: [opt.id] });
+    else if (cur.length < g.maxPicks) setSel({ ...sel, [g.id]: [...cur, opt.id] });
+  };
+  const chosen = item.modifierGroups.flatMap((g) => g.options.filter((o) => (sel[g.id] ?? []).includes(o.id)));
+  const unit = item.priceCents + chosen.reduce((a, o) => a + o.priceDeltaCents, 0);
+  const missingRequired = item.modifierGroups.some((g) => g.required === 1 && !(sel[g.id]?.length));
+  return (
+    <Sheet open onOpenChange={(o) => { if (!o) onClose(); }}>
+      <SheetContent side="bottom" className="mx-auto max-h-[90dvh] w-full max-w-md gap-0 overflow-hidden rounded-t-3xl p-0">
+        <SheetTitle className="sr-only">{item.name}</SheetTitle>
+        <SheetDescription className="sr-only">{item.description}</SheetDescription>
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <div className="relative">
+            {item.photoUrl && <img src={item.photoUrl} alt={item.name} className="w-full h-56 object-cover" />}
+            <span className="absolute top-3 left-1/2 -translate-x-1/2 w-10 h-1.5 rounded-full bg-white/70" aria-hidden="true" />
+          </div>
+          <div className="p-5">
+            <div className="flex justify-between items-baseline gap-3"><h3 className="font-display text-[26px] leading-tight">{item.name}</h3><span className="font-semibold tabular-nums text-lg">{money(item.priceCents)}</span></div>
+            <p className="text-[15px] text-stone-500 mt-1.5 leading-relaxed">{item.description}</p>
+            {item.allergens.length > 0 && <p className="text-xs text-stone-400 mt-2">Contains: {item.allergens.join(", ")}</p>}
+            {item.modifierGroups.map((g) => (
+              <div key={g.id} className="mt-6">
+                <div className="flex items-baseline justify-between">
+                  <div className="font-semibold text-[15px]">{g.name}</div>
+                  <div className="text-xs text-stone-400">{g.required === 1 ? "Required" : g.maxPicks > 1 ? `Pick up to ${g.maxPicks}` : "Optional"}</div>
+                </div>
+                <div className="grid gap-2 mt-2.5">
+                  {g.options.map((o) => {
+                    const on = (sel[g.id] ?? []).includes(o.id);
+                    const single = g.maxPicks <= 1;
+                    return (
+                      <button key={o.id} onClick={() => toggle(g, o)} aria-pressed={on}
+                        className="flex items-center gap-3 px-3.5 min-h-12 rounded-xl border text-left text-[15px] transition duration-150 active:scale-[0.99]"
+                        style={on ? { borderColor: brand, backgroundColor: `${brand}0f` } : { borderColor: "#e7e5e4" }}>
+                        <span className={`w-5 h-5 ${single ? "rounded-full" : "rounded-md"} border-2 flex items-center justify-center shrink-0 transition duration-150`}
+                          style={on ? { background: brand, borderColor: brand } : { borderColor: "#d6d3d1" }}>
+                          {on && (single ? <span className="w-2 h-2 rounded-full bg-white" /> : <Check className="w-3.5 h-3.5 text-white" />)}
+                        </span>
+                        <span className={`flex-1 ${on ? "font-medium" : ""}`}>{o.name}</span>
+                        <span className="tabular-nums text-stone-500">{o.priceDeltaCents ? `+${money(o.priceDeltaCents)}` : ""}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+            <div className="mt-6">
+              <div className="font-semibold text-[15px] mb-2">Notes for the kitchen</div>
+              <div className="flex flex-wrap gap-2 mb-2.5">
+                {NOTE_CHIPS.map((chip) => {
+                  const on = chips.includes(chip);
+                  return (
+                    <button key={chip} aria-pressed={on} onClick={() => setChips(on ? chips.filter((c) => c !== chip) : [...chips, chip])}
+                      className={`min-h-9 px-3.5 rounded-full border text-[13px] font-medium transition duration-150 active:scale-[0.97] ${on ? "bg-stone-900 text-white border-stone-900" : "bg-white border-stone-300 text-stone-700"}`}>{chip}</button>
+                  );
+                })}
+              </div>
+              <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className={`${inputCls} resize-none`} placeholder="Anything else?" />
+              <input value={allergen} onChange={(e) => setAllergen(e.target.value)} className={`${inputCls} mt-2.5`} placeholder="Allergy note (optional)" />
+            </div>
+            <div className="h-2" />
+          </div>
+        </div>
+        <div className="shrink-0 border-t border-stone-200 bg-white px-5 pt-3" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
+          {missingRequired && <p className="text-xs text-amber-700 mb-2">Choose the required options first.</p>}
+          <div className="flex items-center gap-3">
+            <div className="flex items-center border border-stone-300 rounded-xl overflow-hidden">
+              <button className="w-11 h-12 text-stone-600 transition active:bg-stone-100 flex items-center justify-center" onClick={() => setQty(Math.max(1, qty - 1))} aria-label="One less"><Minus className="w-5 h-5" /></button>
+              <span className="w-8 text-center font-semibold tabular-nums">{qty}</span>
+              <button className="w-11 h-12 text-stone-600 transition active:bg-stone-100 flex items-center justify-center" onClick={() => setQty(qty + 1)} aria-label="One more"><Plus className="w-5 h-5" /></button>
+            </div>
+            <button disabled={missingRequired} onClick={() => onAdd({
+              key: `${item.id}-${Date.now()}`, itemId: item.id, name: item.name, unitCents: unit, qty,
+              modifierIds: chosen.map((o) => o.id), modifierNames: chosen.map((o) => o.name),
+              instructions: [...chips, notes.trim()].filter(Boolean).join("; "), allergenNote: allergen,
+            })} className="btn-brand flex-1 min-h-12 rounded-xl text-white font-semibold transition duration-150 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100" style={{ background: brand }}>
+              Add · {money(unit * qty)}
+            </button>
+          </div>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}

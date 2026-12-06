@@ -1,38 +1,40 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { money, cardCls, inputCls, IconCheck } from "@/app/_ui";
+import { webApi } from "@/lib/client/api";
+import type { MenuCategory, WebQuote } from "@/lib/client/types";
+import { money } from "@/components/shared/format";
+import { cardCls, inputCls } from "@/components/shared/primitives";
+import { IconCheck } from "@/components/shared/icons";
 
-interface Item { id: number; name: string; description: string; priceCents: number; photoUrl: string; is86ed: number }
-interface Cat { id: number; name: string; items: Item[] }
-interface Quote { provider: string; label: string; feeCents: number; etaMin: number; available: boolean }
+type QuoteState = { distanceKm: number; quotes: WebQuote[]; chosen: WebQuote | null };
+type PlacedOrder = { id: number; status: string; totalCents: number; delivery?: Record<string, unknown>; accessKey?: string };
 
 export default function WebOrderPage() {
-  const [menu, setMenu] = useState<Cat[]>([]);
+  const [menu, setMenu] = useState<MenuCategory[]>([]);
   const [restaurant, setRestaurant] = useState<{ name: string; primaryColor: string; coverUrl: string; tagline: string } | null>(null);
   const [cart, setCart] = useState<{ itemId: number; qty: number }[]>([]);
   const [mode, setMode] = useState<"pickup" | "delivery">("pickup");
   const [address, setAddress] = useState("");
   const [name, setName] = useState("");
-  const [quote, setQuote] = useState<{ distanceKm: number; quotes: Quote[]; chosen: Quote | null } | null>(null);
-  const [placed, setPlaced] = useState<{ id: number; status: string; totalCents: number; delivery?: Record<string, unknown>; accessKey?: string } | null>(null);
+  const [quote, setQuote] = useState<QuoteState | null>(null);
+  const [placed, setPlaced] = useState<PlacedOrder | null>(null);
   const [status, setStatus] = useState<string>("");
   const [msg, setMsg] = useState("");
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/web");
-    const data = await res.json().catch(() => null);
-    if (data) { setMenu(data.menu); setRestaurant(data.restaurant); }
+    const { data } = await webApi.load();
+    if (data) { const d = data as unknown as { menu: MenuCategory[]; restaurant: typeof restaurant }; setMenu(d.menu); setRestaurant(d.restaurant); }
   }, []);
   useEffect(() => { load(); }, [load]);
 
   useEffect(() => {
     if (!placed) return;
     const id = setInterval(async () => {
-      const res = await fetch(`/api/web?orderId=${placed.id}&key=${encodeURIComponent(placed.accessKey ?? "")}`);
-      const data = await res.json().catch(() => null);
-      if (data?.order) {
-        const d = data.order.delivery as { courierStatus?: string; trackingToken?: string };
-        setStatus(`${data.order.status}${d?.courierStatus ? ` · courier: ${d.courierStatus}` : ""}${d?.trackingToken ? ` · tracking ${d.trackingToken}` : ""}`);
+      const { data } = await webApi.orderStatus(placed.id, placed.accessKey ?? "");
+      const order = (data as { order?: { status: string; delivery?: { courierStatus?: string; trackingToken?: string } } }).order;
+      if (order) {
+        const d = order.delivery;
+        setStatus(`${order.status}${d?.courierStatus ? ` · courier: ${d.courierStatus}` : ""}${d?.trackingToken ? ` · tracking ${d.trackingToken}` : ""}`);
       }
     }, 4000);
     return () => clearInterval(id);
@@ -43,22 +45,21 @@ export default function WebOrderPage() {
 
   const getQuote = async () => {
     setMsg("");
-    const res = await fetch("/api/web", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "quote", address }) });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) { setMsg(data.error ?? "Could not quote that address"); return; }
-    setQuote(data);
+    const { ok, data } = await webApi.post({ action: "quote", address });
+    if (!ok) { setMsg((data as { error?: string }).error ?? "Could not quote that address"); return; }
+    setQuote(data as unknown as QuoteState);
   };
 
   const place = async () => {
     setMsg("");
-    const res = await fetch("/api/web", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
+    const { ok, data } = await webApi.post({
       action: "order", mode, address, guestName: name || "Website guest",
       idempotencyKey: `web-${Date.now()}`, cardToken: "ok",
       items: cart.map((l) => ({ itemId: l.itemId, qty: l.qty, modifierIds: [] })),
-    }) });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) { setMsg(data.error ?? "Order could not be placed"); return; }
-    setPlaced(data.order); setStatus(data.order.status);
+    });
+    if (!ok) { setMsg((data as { error?: string }).error ?? "Order could not be placed"); return; }
+    const order = (data as { order: PlacedOrder }).order;
+    setPlaced(order); setStatus(order.status);
   };
 
   if (!restaurant) return (

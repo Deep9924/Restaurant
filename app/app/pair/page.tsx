@@ -1,15 +1,18 @@
 "use client";
 import { useState } from "react";
-import { cardCls, btnDark, notifySuccess } from "@/app/_ui";
+import { pairApi } from "@/lib/client/api";
+import { btnDark, cardCls } from "@/components/shared/primitives";
+import { notifySuccess } from "@/components/shared/notify";
+
 export default function PairPage() {
   const [code, setCode] = useState(""); const [msg, setMsg] = useState("");
   const submit = async () => {
-    const res = await fetch("/api/pair", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) { setMsg(data.error ?? "That code did not work"); return; }
-    const dest = data.screen.role === "kitchen" ? "/kitchen" : data.screen.role === "pos" ? "/pos" : data.screen.role === "owner" ? "/owner" : "/staff";
-    notifySuccess(`Paired as “${data.screen.name}”.`, "pair-success");
-    setMsg(`Paired as “${data.screen.name}”. Opening your screen…`);
+    const { ok, data } = await pairApi.pair(code);
+    if (!ok) { setMsg((data as { error?: string }).error ?? "That code did not work"); return; }
+    const screen = (data as { screen: { name: string; role: string } }).screen;
+    const dest = screen.role === "kitchen" ? "/kitchen" : screen.role === "pos" ? "/pos" : screen.role === "owner" ? "/owner" : "/staff";
+    notifySuccess(`Paired as “${screen.name}”.`, "pair-success");
+    setMsg(`Paired as “${screen.name}”. Opening your screen…`);
     setTimeout(() => { window.location.href = dest; }, 800);
   };
   return (

@@ -1,6 +1,7 @@
-import { ensureSeeded, getDb, tables as T } from "@/lib/db";
+import { ensureSeeded, getDb } from "@/lib/db/client";
+import * as T from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
-import { getRestaurant } from "@/lib/service";
+import { getRestaurant } from "@/lib/services/restaurants";
 
 export const dynamic = "force-dynamic";
 export default async function QrPrint() {

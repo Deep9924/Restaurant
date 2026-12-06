@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { cardCls, IconChevronRight } from "@/app/_ui";
+import { cardCls } from "@/components/shared/primitives";
+import { IconChevronRight } from "@/components/shared/icons";
 
 const screens = [
   { href: "/t/eo7-t5-hd54", name: "Guest — Table 5", desc: "What a guest sees after scanning the table QR. Staff must open Table 5's session first (Staff screen) before ordering works." },

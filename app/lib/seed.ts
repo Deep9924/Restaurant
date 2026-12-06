@@ -1,9 +1,10 @@
-import { pinHash, passwordHash, now } from "./core";
-import * as s from "./schema";
+import { pinHash, passwordHash } from "./core/crypto";
+import { now } from "./core/time";
+import * as s from "./db/schema";
 
 const IMG = (id: string) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=800&q=60`;
 
-type DB = ReturnType<typeof import("./db").getDb>;
+type DB = ReturnType<typeof import("./db/client").getDb>;
 
 export async function seed(db: DB) {
   const t = now();
