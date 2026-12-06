@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { cardCls, btnDark } from "@/app/_ui";
+import { cardCls, btnDark, notifySuccess } from "@/app/_ui";
 export default function Pair() {
   const [code, setCode] = useState(""); const [msg, setMsg] = useState("");
   const submit = async () => {
@@ -8,6 +8,7 @@ export default function Pair() {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { setMsg(data.error ?? "That code did not work"); return; }
     const dest = data.screen.role === "kitchen" ? "/kitchen" : data.screen.role === "pos" ? "/pos" : data.screen.role === "owner" ? "/owner" : "/staff";
+    notifySuccess(`Paired as “${data.screen.name}”.`, "pair-success");
     setMsg(`Paired as “${data.screen.name}”. Opening your screen…`);
     setTimeout(() => { window.location.href = dest; }, 800);
   };

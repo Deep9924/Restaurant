@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
 @theme {
   --color-brand: #b3401e;
@@ -13,7 +14,82 @@
   --shadow-bar: 0 -4px 24px rgba(28, 25, 23, 0.10), 0 -1px 4px rgba(28, 25, 23, 0.06);
 }
 
-:root { --brand: #b3401e; --accent: #d97706; }
+:root { --brand: #b3401e; }
+
+/* shadcn/ui variables, mapped onto the Ember & Oak design tokens above.
+   Primary is the brand colour; surfaces are the app's cream/white card
+   system; accent is the deep-cream inset colour (hover/highlight only). */
+:root {
+  --radius: 0.75rem;
+  --background: #faf8f5;
+  --foreground: #1c1917;
+  --card: #ffffff;
+  --card-foreground: #1c1917;
+  --popover: #ffffff;
+  --popover-foreground: #1c1917;
+  --primary: #b3401e;
+  --primary-foreground: #ffffff;
+  --secondary: #f3efe9;
+  --secondary-foreground: #1c1917;
+  --muted: #f3efe9;
+  --muted-foreground: #78716c;
+  --accent: #f3efe9;
+  --accent-foreground: #1c1917;
+  --destructive: #b91c1c;
+  --border: #e7e5e4;
+  --input: #d6d3d1;
+  --ring: #b3401e;
+}
+
+.dark {
+  --background: #171210;
+  --foreground: #fafaf9;
+  --card: #221a15;
+  --card-foreground: #fafaf9;
+  --popover: #221a15;
+  --popover-foreground: #fafaf9;
+  --primary: #d97706;
+  --primary-foreground: #171210;
+  --secondary: #2a211a;
+  --secondary-foreground: #fafaf9;
+  --muted: #2a211a;
+  --muted-foreground: #a8a29e;
+  --accent: #2a211a;
+  --accent-foreground: #fafaf9;
+  --destructive: #ef4444;
+  --border: rgba(255, 255, 255, 0.1);
+  --input: rgba(255, 255, 255, 0.15);
+  --ring: #d97706;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * { border-color: var(--border); }
+}
 
 html { scroll-behavior: smooth; }
 

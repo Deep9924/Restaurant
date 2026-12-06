@@ -1,6 +1,8 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { money, usePoll, PinLogin, OfflineBanner, staffPost, elapsed, btnSm, btnSmDark, btnSmOutline, btnSmGhost, btnOutline, cardCls, inputCls, sectionTitleCls, IconAlert, IconBell, SkeletonRows } from "@/app/_ui";
+import { money, usePoll, PinLogin, OfflineBanner, staffPost, elapsed, btnSm, btnSmDark, btnSmOutline, btnSmGhost, btnOutline, cardCls, inputCls, sectionTitleCls, IconAlert, IconBell, SkeletonRows, ConfirmDialog, PinConfirmDialog, notifySuccess } from "@/app/_ui";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 
 interface FloorEntry {
   primaryTableId: number; label: string; section: string; status: string;
@@ -32,6 +34,12 @@ export default function StaffPage() {
   const [rewardCode, setRewardCode] = useState("");
   const [moveTarget, setMoveTarget] = useState("");
   const [moveMsg, setMoveMsg] = useState("");
+  const [blockTarget, setBlockTarget] = useState<{ sessionId: number; deviceId: string } | null>(null);
+  const [writeOffShare, setWriteOffShare] = useState<{ id: number; label: string; amountCents: number } | null>(null);
+  const [separateTarget, setSeparateTarget] = useState<{ id: number; label: string } | null>(null);
+  const [combineOpen, setCombineOpen] = useState(false);
+  const [closeOpen, setCloseOpen] = useState(false);
+  const [keepCombined, setKeepCombined] = useState(false);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/staff");
@@ -58,7 +66,7 @@ export default function StaffPage() {
     else if (!ok) setMsg((data as { error?: string }).error ?? "That did not work");
     else setMsg("");
     load();
-    return { ok, data };
+    return { ok, data, queued };
   };
 
   const sections = [...new Set(state.floor.map((f) => f.section))];
@@ -122,9 +130,9 @@ export default function StaffPage() {
                       </div>
                     )}
                     <div className="flex flex-wrap gap-2 mt-3">
-                      <button onClick={() => act({ action: "approveOrder", orderId: o.id }, "Approve order")} className={`${btnSm} bg-emerald-700 text-white hover:bg-emerald-800 px-4`}>Approve</button>
+                      <button onClick={async () => { const { ok, queued } = await act({ action: "approveOrder", orderId: o.id }, "Approve order"); if (ok && !queued) notifySuccess("Order approved — sent to the kitchen.", "order-approved"); }} className={`${btnSm} bg-emerald-700 text-white hover:bg-emerald-800 px-4`}>Approve</button>
                       <button onClick={() => act({ action: "rejectOrder", orderId: o.id }, "Reject order")} className={btnSmOutline}>Reject</button>
-                      {o.deviceId && o.sessionId && <button onClick={() => act({ action: "blockDevice", sessionId: o.sessionId, deviceId: o.deviceId }, "Block phone")} className={btnSmGhost}>Block this phone</button>}
+                      {o.deviceId && o.sessionId && <button onClick={() => setBlockTarget({ sessionId: o.sessionId!, deviceId: o.deviceId! })} className={btnSmGhost}>Block this phone</button>}
                     </div>
                   </div>
                 ))}
@@ -136,7 +144,7 @@ export default function StaffPage() {
             <div className={`mb-4 ${cardCls} flex flex-wrap items-center gap-2 text-sm px-4 py-3 animate-rise`}>
               <span className="font-medium">{combineSel.length} tables selected</span>
               <span className="ml-auto flex gap-2">
-                <button onClick={async () => { await act({ action: "combine", tableIds: combineSel }, "Combine tables"); setCombineSel([]); }} className={btnSmDark}>Combine into one bill</button>
+                <button onClick={() => setCombineOpen(true)} className={btnSmDark}>Combine into one bill</button>
                 <button onClick={() => setCombineSel([])} className={btnSmOutline}>Clear selection</button>
               </span>
             </div>
@@ -210,7 +218,7 @@ export default function StaffPage() {
                   {selected.shares.filter((s) => s.status === "open").map((s) => (
                     <div key={s.id} className="flex items-center justify-between gap-2 border border-stone-200 rounded-xl px-3 py-2.5">
                       <span>Share · {s.label} — <span className="tabular-nums font-medium">{money(s.amountCents)}</span></span>
-                      <button onClick={async () => { const pin = window.prompt("Manager PIN to write off this share"); if (pin) await act({ action: "writeOffShare", shareId: s.id, managerPin: pin }, "Write off share"); }} className="text-stone-500 underline underline-offset-2 shrink-0">Write off</button>
+                      <button onClick={() => setWriteOffShare({ id: s.id, label: s.label, amountCents: s.amountCents })} className="text-stone-500 underline underline-offset-2 shrink-0">Write off</button>
                     </div>
                   ))}
                   {state.pendingCash.filter((p) => p.sessionId === selected.sessionId).map((p) => (
@@ -222,12 +230,16 @@ export default function StaffPage() {
                   <div>
                     <div className={`${sectionTitleCls} mb-2`}>Move this party</div>
                     <div className="flex gap-2">
-                      <select value={moveTarget} onChange={(e) => setMoveTarget(e.target.value)} className="min-h-11 border border-stone-300 rounded-xl px-3 py-2 flex-1 bg-white outline-none focus:border-stone-500">
-                        <option value="">Choose a table…</option>
-                        {state.floor.filter((f) => f.primaryTableId !== selected.primaryTableId).map((f) => (
-                          <option key={f.primaryTableId} value={f.primaryTableId}>{f.label}{f.sessionId ? " (occupied)" : ""}</option>
-                        ))}
-                      </select>
+                      <Select value={moveTarget || undefined} onValueChange={setMoveTarget}>
+                        <SelectTrigger className="flex-1" aria-label="Move to table">
+                          <SelectValue placeholder="Choose a table…" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {state.floor.filter((f) => f.primaryTableId !== selected.primaryTableId).map((f) => (
+                            <SelectItem key={f.primaryTableId} value={String(f.primaryTableId)}>{f.label}{f.sessionId ? " (occupied)" : ""}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                       <button onClick={async () => {
                         if (!moveTarget || !selected.sessionId) return;
                         const target = state.floor.find((f) => f.primaryTableId === Number(moveTarget));
@@ -249,23 +261,68 @@ export default function StaffPage() {
                       <div className={`${sectionTitleCls} mb-2`}>Combined tables</div>
                       <div className="flex flex-wrap gap-2">
                         {selected.members.slice(1).map((m) => (
-                          <button key={m.id} onClick={() => act({ action: "separate", tableId: m.id }, "Separate table")} className={btnSmOutline}>Separate Table {m.label}</button>
+                          <button key={m.id} onClick={() => setSeparateTarget({ id: m.id, label: m.label })} className={btnSmOutline}>Separate Table {m.label}</button>
                         ))}
                       </div>
                       <p className="text-xs text-stone-400 mt-1.5">Orders stay with {selected.label} when a table separates.</p>
                     </div>
                   )}
-                  <label className="flex gap-2.5 items-start text-stone-600 cursor-pointer">
-                    <input type="checkbox" id="keepCombined" className="mt-0.5 w-4 h-4 accent-stone-900" />
-                    <span>Keep tables combined for the next party</span>
-                  </label>
-                  <button onClick={async () => { const keep = (document.getElementById("keepCombined") as HTMLInputElement)?.checked; await act({ action: "closeSession", sessionId: selected.sessionId, keepCombined: Boolean(keep) }, "Close session"); }} className="w-full min-h-12 rounded-xl border-2 border-stone-900 font-semibold transition duration-150 hover:bg-stone-900 hover:text-white active:scale-[0.98]">Close session</button>
+                  <button onClick={() => { setKeepCombined(false); setCloseOpen(true); }} className="w-full min-h-12 rounded-xl border-2 border-stone-900 font-semibold transition duration-150 hover:bg-stone-900 hover:text-white active:scale-[0.98]">Close session</button>
                 </>
               )}
             </div>
           )}
         </aside>
       </div>
+
+      <ConfirmDialog
+        open={blockTarget !== null}
+        title="Block this phone?"
+        description="This phone will no longer be able to order at this table for the rest of the session. Orders it already placed stay as they are."
+        confirmLabel="Block phone"
+        danger
+        onClose={() => setBlockTarget(null)}
+        onConfirm={async () => { if (blockTarget) await act({ action: "blockDevice", sessionId: blockTarget.sessionId, deviceId: blockTarget.deviceId }, "Block phone"); setBlockTarget(null); }}
+      />
+      <PinConfirmDialog
+        open={writeOffShare !== null}
+        title="Write off this share?"
+        description={writeOffShare ? `${writeOffShare.label} — ${money(writeOffShare.amountCents)} will be written off and the share closed. This is recorded in the activity log.` : undefined}
+        confirmLabel="Write off share"
+        onClose={() => setWriteOffShare(null)}
+        onSubmit={async (pin) => { if (writeOffShare) await act({ action: "writeOffShare", shareId: writeOffShare.id, managerPin: pin }, "Write off share"); setWriteOffShare(null); }}
+      />
+      <ConfirmDialog
+        open={separateTarget !== null}
+        title={separateTarget ? `Separate Table ${separateTarget.label}?` : "Separate table?"}
+        description={selected ? `Orders stay with ${selected.label}. The separated table goes back to its own tile and will need its own session.` : undefined}
+        confirmLabel="Separate table"
+        onClose={() => setSeparateTarget(null)}
+        onConfirm={async () => { if (separateTarget) await act({ action: "separate", tableId: separateTarget.id }, "Separate table"); setSeparateTarget(null); }}
+      />
+      <ConfirmDialog
+        open={combineOpen}
+        title="Combine these tables?"
+        description={`${combineSel.length} tables will share one session and one bill. Guests at any of them order into the same bill.`}
+        confirmLabel="Combine into one bill"
+        onClose={() => setCombineOpen(false)}
+        onConfirm={async () => { await act({ action: "combine", tableIds: combineSel }, "Combine tables"); setCombineSel([]); setCombineOpen(false); }}
+      />
+      <ConfirmDialog
+        open={closeOpen && Boolean(selected?.sessionId)}
+        title={selected ? `Close the session for ${selected.label}?` : "Close session?"}
+        description="The table's guests will see the menu in read-only mode, and the table moves to “needs clearing”. The bill must be fully settled first."
+        confirmLabel="Close session"
+        onClose={() => setCloseOpen(false)}
+        onConfirm={async () => { if (selected?.sessionId) await act({ action: "closeSession", sessionId: selected.sessionId, keepCombined }, "Close session"); setCloseOpen(false); }}
+      >
+        {selected && selected.members.length > 1 && (
+          <label className="flex items-center justify-between gap-3 text-sm text-stone-700">
+            <span>Keep tables combined for the next party</span>
+            <Switch checked={keepCombined} onCheckedChange={setKeepCombined} aria-label="Keep tables combined for the next party" />
+          </label>
+        )}
+      </ConfirmDialog>
     </main>
   );
 }

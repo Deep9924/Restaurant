@@ -1,6 +1,12 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { money, btnDark, btnOutline, btnSmDark, btnSmOutline, cardCls, inputCls, sectionTitleCls, IconCheck, SkeletonRows } from "@/app/_ui";
+import { money, btnDark, btnOutline, btnSmDark, btnSmOutline, cardCls, inputCls, sectionTitleCls, IconCheck, SkeletonRows, ConfirmDialog, notifySuccess } from "@/app/_ui";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+
+type ConfirmSpec = { title: string; description?: string; label: string; body: Record<string, unknown> };
+type AskFn = (c: ConfirmSpec) => void;
 
 interface OwnerState {
   restaurant: {
@@ -40,6 +46,8 @@ export default function OwnerPage() {
   const [state, setState] = useState<OwnerState | null>(null);
   const [tab, setTab] = useState("dashboard");
   const [msg, setMsg] = useState("");
+  const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
+  const ask: AskFn = (c) => setConfirm(c);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/owner");
@@ -65,18 +73,19 @@ export default function OwnerPage() {
 
   return (
     <main className="min-h-screen bg-stone-50">
+      <Tabs value={tab} onValueChange={setTab}>
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200 px-4 py-2.5 flex flex-wrap items-center gap-2">
         <h1 className="font-display text-[22px] mr-1">{r.name} <span className="text-stone-400 text-lg">· Owner</span></h1>
-        <nav className="flex gap-1 bg-stone-200/60 rounded-xl p-1 overflow-x-auto no-scrollbar" aria-label="Owner sections">
+        <TabsList className="overflow-x-auto no-scrollbar max-w-full" aria-label="Owner sections">
           {["dashboard", "menu", "tables", "settings", "staff", "screens", "setup"].map((t) => (
-            <button key={t} onClick={() => setTab(t)} className={`min-h-9 px-3 rounded-lg text-sm capitalize whitespace-nowrap transition duration-150 ${tab === t ? "bg-white shadow-sm font-semibold text-stone-900" : "text-stone-600 font-medium"}`}>{t === "tables" ? "Tables & QR" : t}</button>
+            <TabsTrigger key={t} value={t} className="shrink-0">{t === "tables" ? "Tables & QR" : t}</TabsTrigger>
           ))}
-        </nav>
+        </TabsList>
         <span className="ml-auto text-sm text-stone-500 tabular-nums">Setup: {doneCount} of 10 done</span>
       </header>
       {msg && <p className="mx-4 mt-3 text-sm bg-red-50 border border-red-200 text-red-800 rounded-xl px-3.5 py-2.5 animate-rise">{msg}</p>}
       <div className="p-4 max-w-6xl mx-auto">
-        {tab === "dashboard" && (
+        <TabsContent value="dashboard">
           <div className="grid gap-4">
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               {[["Sales today", money(state.report.salesCents)], ["Orders today", String(state.report.ordersToday)], ["Tips today", money(state.report.tipsCents)], ["Rewards issued", String(state.report.rewardsIssued)]].map(([k, v]) => (
@@ -98,13 +107,13 @@ export default function OwnerPage() {
               </div>
             </div>
           </div>
-        )}
-        {tab === "menu" && <MenuTab state={state} act={act} />}
-        {tab === "tables" && <TablesTab state={state} act={act} />}
-        {tab === "settings" && <SettingsTab state={state} act={act} setMsg={setMsg} />}
-        {tab === "staff" && <StaffTab state={state} act={act} />}
-        {tab === "screens" && <ScreensTab state={state} act={act} />}
-        {tab === "setup" && (
+        </TabsContent>
+        <TabsContent value="menu"><MenuTab state={state} act={act} ask={ask} /></TabsContent>
+        <TabsContent value="tables"><TablesTab state={state} act={act} ask={ask} /></TabsContent>
+        <TabsContent value="settings"><SettingsTab state={state} act={act} setMsg={setMsg} /></TabsContent>
+        <TabsContent value="staff"><StaffTab state={state} act={act} ask={ask} /></TabsContent>
+        <TabsContent value="screens"><ScreensTab state={state} act={act} ask={ask} /></TabsContent>
+        <TabsContent value="setup">
           <div className={`${cardCls} p-5 max-w-2xl`}>
             <h2 className="font-display text-xl mb-1">Setup checklist</h2>
             <p className="text-sm text-stone-500 mb-4">Steps tick themselves off as you complete them. Payments and Go live are confirmed by you.</p>
@@ -118,8 +127,18 @@ export default function OwnerPage() {
               ))}
             </div>
           </div>
-        )}
+        </TabsContent>
       </div>
+      </Tabs>
+      <ConfirmDialog
+        open={confirm !== null}
+        title={confirm?.title ?? ""}
+        description={confirm?.description}
+        confirmLabel={confirm?.label ?? "Confirm"}
+        danger
+        onClose={() => setConfirm(null)}
+        onConfirm={async () => { if (confirm) await act(confirm.body); setConfirm(null); }}
+      />
     </main>
   );
 }
@@ -154,7 +173,7 @@ function OwnerLogin({ onDone }: { onDone: () => void }) {
   );
 }
 
-function MenuTab({ state, act }: { state: OwnerState; act: (b: Record<string, unknown>) => Promise<Record<string, unknown>> }) {
+function MenuTab({ state, act, ask }: { state: OwnerState; act: (b: Record<string, unknown>) => Promise<Record<string, unknown>>; ask: AskFn }) {
   const [form, setForm] = useState({ name: "", description: "", price: "", categoryId: "", stationId: "", photoUrl: "", isAlcohol: false });
   const [newCat, setNewCat] = useState("");
   const [modForm, setModForm] = useState({ itemId: "", name: "", options: "" });
@@ -167,16 +186,19 @@ function MenuTab({ state, act }: { state: OwnerState; act: (b: Record<string, un
       {state.menu.map((c) => (
         <section key={c.id} className={`${cardCls} p-5`}>
           <div className="flex items-center gap-2 mb-3"><h2 className="font-display text-lg">{c.name}</h2>
-            <button onClick={() => act({ action: "deleteCategory", id: c.id })} className="text-xs text-stone-400 underline ml-auto">delete category</button></div>
+            <button onClick={() => ask({ title: `Delete the “${c.name}” category?`, description: "The category and its place on the menu are removed. This cannot be undone here.", label: "Delete category", body: { action: "deleteCategory", id: c.id } })} className="text-xs text-stone-400 underline ml-auto">delete category</button></div>
           <div className="grid gap-2">
             {c.items.map((i) => (
               <div key={i.id} className="flex items-center gap-3 text-sm border border-stone-100 rounded-xl px-3 py-2.5 transition duration-150 hover:bg-stone-50">
                 {i.photoUrl && <img src={i.photoUrl} alt="" loading="lazy" className="w-11 h-11 rounded-lg object-cover shrink-0" />}
                 <span className="font-medium">{i.name}</span><span className="text-stone-500 tabular-nums">{money(i.priceCents)}</span>
                 {i.is86ed === 1 && <span className="text-red-700 text-xs font-semibold bg-red-50 px-2 py-0.5 rounded-full">sold out</span>}
-                <span className="ml-auto flex gap-2">
-                  <button onClick={() => act({ action: "toggle86", id: i.id })} className={btnSmOutline}>{i.is86ed ? "Back on sale" : "Mark sold out"}</button>
-                  <button onClick={() => act({ action: "deleteItem", id: i.id })} className={btnSmOutline}>Remove</button>
+                <span className="ml-auto flex items-center gap-3">
+                  <span className="flex items-center gap-2 text-xs text-stone-500">
+                    <Switch checked={i.is86ed === 1} onCheckedChange={() => act({ action: "toggle86", id: i.id })} aria-label={`Sold out: ${i.name}`} />
+                    Sold out
+                  </span>
+                  <button onClick={() => ask({ title: `Remove “${i.name}”?`, description: "It disappears from the menu right away. Orders already placed keep their records.", label: "Remove item", body: { action: "deleteItem", id: i.id } })} className={btnSmOutline}>Remove</button>
                 </span>
               </div>
             ))}
@@ -195,13 +217,15 @@ function MenuTab({ state, act }: { state: OwnerState; act: (b: Record<string, un
           <input value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} placeholder="Price e.g. 12.50" className={inputCls} />
           <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Description" className={`${inputCls} sm:col-span-2`} />
           <input value={form.photoUrl} onChange={(e) => setForm({ ...form, photoUrl: e.target.value })} placeholder="Photo URL" className={`${inputCls} sm:col-span-2`} />
-          <select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} className={inputCls}>
-            <option value="">Category…</option>{state.menu.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-          <select value={form.stationId} onChange={(e) => setForm({ ...form, stationId: e.target.value })} className={inputCls}>
-            <option value="">Kitchen station…</option>{state.stations.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-          <label className="flex gap-2 items-center"><input type="checkbox" checked={form.isAlcohol} onChange={(e) => setForm({ ...form, isAlcohol: e.target.checked })} /> Alcohol (liquor tax applies)</label>
+          <Select value={form.categoryId || undefined} onValueChange={(v) => setForm({ ...form, categoryId: v })}>
+            <SelectTrigger aria-label="Category"><SelectValue placeholder="Category…" /></SelectTrigger>
+            <SelectContent>{state.menu.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}</SelectContent>
+          </Select>
+          <Select value={form.stationId || undefined} onValueChange={(v) => setForm({ ...form, stationId: v })}>
+            <SelectTrigger aria-label="Kitchen station"><SelectValue placeholder="Kitchen station…" /></SelectTrigger>
+            <SelectContent>{state.stations.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>)}</SelectContent>
+          </Select>
+          <label className="flex gap-2.5 items-center cursor-pointer"><Switch checked={form.isAlcohol} onCheckedChange={(v) => setForm({ ...form, isAlcohol: v })} aria-label="Alcohol" /> Alcohol (liquor tax applies)</label>
         </div>
         <button onClick={submitItem} className={`${btnDark} mt-3`}>Add item</button>
         <div className="flex gap-2 mt-4">
@@ -211,9 +235,10 @@ function MenuTab({ state, act }: { state: OwnerState; act: (b: Record<string, un
         <div className="mt-4 border-t border-stone-100 pt-3">
           <div className="font-medium mb-1">Add modifier group to an item</div>
           <div className="grid sm:grid-cols-3 gap-2">
-            <select value={modForm.itemId} onChange={(e) => setModForm({ ...modForm, itemId: e.target.value })} className={inputCls}>
-              <option value="">Item…</option>{state.menu.flatMap((c) => c.items).map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
-            </select>
+            <Select value={modForm.itemId || undefined} onValueChange={(v) => setModForm({ ...modForm, itemId: v })}>
+              <SelectTrigger aria-label="Item for modifier group"><SelectValue placeholder="Item…" /></SelectTrigger>
+              <SelectContent>{state.menu.flatMap((c) => c.items).map((i) => <SelectItem key={i.id} value={String(i.id)}>{i.name}</SelectItem>)}</SelectContent>
+            </Select>
             <input value={modForm.name} onChange={(e) => setModForm({ ...modForm, name: e.target.value })} placeholder="Group name e.g. Size" className={inputCls} />
             <input value={modForm.options} onChange={(e) => setModForm({ ...modForm, options: e.target.value })} placeholder="Options: Small:0, Large:300" className={inputCls} />
           </div>
@@ -228,7 +253,7 @@ function MenuTab({ state, act }: { state: OwnerState; act: (b: Record<string, un
   );
 }
 
-function TablesTab({ state, act }: { state: OwnerState; act: (b: Record<string, unknown>) => Promise<Record<string, unknown>> }) {
+function TablesTab({ state, act, ask }: { state: OwnerState; act: (b: Record<string, unknown>) => Promise<Record<string, unknown>>; ask: AskFn }) {
   const [form, setForm] = useState({ label: "", seats: "4", section: "Dining room" });
   const base = typeof window !== "undefined" ? window.location.origin : "";
   return (
@@ -242,8 +267,8 @@ function TablesTab({ state, act }: { state: OwnerState; act: (b: Record<string, 
               <span className="font-medium">Table {t.label}</span><span className="text-stone-500">{t.section} · {t.seats} seats</span>
               <a href={`/t/${t.qrToken}`} target="_blank" className="text-stone-600 underline break-all">{base}/t/{t.qrToken}</a>
               <span className="ml-auto flex gap-2">
-                <button onClick={() => act({ action: "rotateToken", id: t.id })} className={btnSmOutline}>Replace QR code</button>
-                <button onClick={() => act({ action: "deleteTable", id: t.id })} className={btnSmOutline}>Remove</button>
+                <button onClick={() => ask({ title: `Replace the QR code for Table ${t.label}?`, description: "The old printed code stops working right away. Only do this for a lost or damaged stand, and print the new code before service.", label: "Replace QR code", body: { action: "rotateToken", id: t.id } })} className={btnSmOutline}>Replace QR code</button>
+                <button onClick={() => ask({ title: `Remove Table ${t.label}?`, description: "Its QR code stops working. Past sessions and bills stay in the records.", label: "Remove table", body: { action: "deleteTable", id: t.id } })} className={btnSmOutline}>Remove</button>
               </span>
             </div>
           ))}
@@ -285,6 +310,7 @@ function SettingsTab({ state, act, setMsg }: { state: OwnerState; act: (b: Recor
       split: { allowed: splitAllowed },
     });
     setMsg("");
+    notifySuccess("Settings saved.", "settings-saved");
   };
   const inp = inputCls;
   return (
@@ -321,25 +347,31 @@ function SettingsTab({ state, act, setMsg }: { state: OwnerState; act: (b: Recor
       </section>
       <section className={`${cardCls} p-5`}>
         <h2 className="font-display text-lg mb-3">Bill splitting</h2>
-        <label className="flex gap-2 items-center"><input type="checkbox" checked={splitAllowed} onChange={(e) => setSplitAllowed(e.target.checked)} /> Allow guests to split the bill</label>
+        <label className="flex gap-2.5 items-center cursor-pointer"><Switch checked={splitAllowed} onCheckedChange={setSplitAllowed} aria-label="Allow guests to split the bill" /> Allow guests to split the bill</label>
         <p className="text-xs text-stone-400 mt-1">Card payments cost 2.9% + 30¢ each. Splitting a $120 bill four ways costs about 90¢ more in fixed fees than one payment; eight ways, about $2.10 more. Turn this off to keep one payment per table.</p>
       </section>
       <section className={`${cardCls} p-5`}>
         <h2 className="font-display text-lg mb-3">Delivery (website orders)</h2>
         <p className="text-xs text-stone-400 mb-2">Courier quotes are simulated in this phase — no live DoorDash, Uber or Skip account is connected.</p>
-        <div className="grid gap-2">
-          <label className="flex gap-2 items-center"><input type="checkbox" checked={d.driveOn} onChange={(e) => setD({ ...d, driveOn: e.target.checked })} /> DoorDash Drive — flat fee $<input value={d.driveFee} onChange={(e) => setD({ ...d, driveFee: e.target.value })} className="border border-stone-300 rounded px-2 py-1 w-20" /> per delivery</label>
-          <label className="flex gap-2 items-center"><input type="checkbox" checked={d.uberOn} onChange={(e) => setD({ ...d, uberOn: e.target.checked })} /> Uber Direct — priced by distance</label>
-          <label className="flex gap-2 items-center"><input type="checkbox" checked={d.skipOn} onChange={(e) => setD({ ...d, skipOn: e.target.checked })} /> SkipGo — flat fee $<input value={d.skipFee} onChange={(e) => setD({ ...d, skipFee: e.target.value })} className="border border-stone-300 rounded px-2 py-1 w-20" /> per delivery</label>
+        <div className="grid gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5"><Switch checked={d.driveOn} onCheckedChange={(v) => setD({ ...d, driveOn: v })} aria-label="DoorDash Drive on or off" /><span>DoorDash Drive — flat fee $</span><input value={d.driveFee} onChange={(e) => setD({ ...d, driveFee: e.target.value })} className="border border-stone-300 rounded-lg px-2 py-1.5 w-20" /><span>per delivery</span></div>
+          <div className="flex flex-wrap items-center gap-2.5"><Switch checked={d.uberOn} onCheckedChange={(v) => setD({ ...d, uberOn: v })} aria-label="Uber Direct on or off" /><span>Uber Direct — priced by distance</span></div>
+          <div className="flex flex-wrap items-center gap-2.5"><Switch checked={d.skipOn} onCheckedChange={(v) => setD({ ...d, skipOn: v })} aria-label="SkipGo on or off" /><span>SkipGo — flat fee $</span><input value={d.skipFee} onChange={(e) => setD({ ...d, skipFee: e.target.value })} className="border border-stone-300 rounded-lg px-2 py-1.5 w-20" /><span>per delivery</span></div>
           <div className="grid grid-cols-3 gap-2 mt-1">
             <label>Choose courier by
-              <select value={d.routingMode} onChange={(e) => setD({ ...d, routingMode: e.target.value })} className={inp}>
-                <option value="cheapest">Lowest fee</option><option value="fastest">Fastest</option><option value="preferred">Preferred provider</option>
-              </select></label>
+              <Select value={d.routingMode} onValueChange={(v) => setD({ ...d, routingMode: v })}>
+                <SelectTrigger aria-label="Choose courier by"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="cheapest">Lowest fee</SelectItem><SelectItem value="fastest">Fastest</SelectItem><SelectItem value="preferred">Preferred provider</SelectItem>
+                </SelectContent>
+              </Select></label>
             <label>Delivery fee paid by
-              <select value={d.feePayer} onChange={(e) => setD({ ...d, feePayer: e.target.value })} className={inp}>
-                <option value="guest">Guest</option><option value="split">Split</option><option value="restaurant">Restaurant</option>
-              </select></label>
+              <Select value={d.feePayer} onValueChange={(v) => setD({ ...d, feePayer: v })}>
+                <SelectTrigger aria-label="Delivery fee paid by"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="guest">Guest</SelectItem><SelectItem value="split">Split</SelectItem><SelectItem value="restaurant">Restaurant</SelectItem>
+                </SelectContent>
+              </Select></label>
             <label>Radius (km)<input value={d.radiusKm} onChange={(e) => setD({ ...d, radiusKm: e.target.value })} className={inp} /></label>
           </div>
         </div>
@@ -349,7 +381,7 @@ function SettingsTab({ state, act, setMsg }: { state: OwnerState; act: (b: Recor
   );
 }
 
-function StaffTab({ state, act }: { state: OwnerState; act: (b: Record<string, unknown>) => Promise<Record<string, unknown>> }) {
+function StaffTab({ state, act, ask }: { state: OwnerState; act: (b: Record<string, unknown>) => Promise<Record<string, unknown>>; ask: AskFn }) {
   const [form, setForm] = useState({ name: "", role: "server", pin: "" });
   return (
     <div className="bg-white border border-stone-200 rounded-xl p-4 max-w-2xl text-sm">
@@ -360,7 +392,7 @@ function StaffTab({ state, act }: { state: OwnerState; act: (b: Record<string, u
             <span className="font-medium">{s.name}</span><span className="text-stone-500 capitalize">{s.role}</span>
             {s.email && <span className="text-stone-400">{s.email}</span>}
             <span className="ml-auto">{s.active === 1
-              ? <button onClick={() => act({ action: "deactivateStaff", id: s.id })} className={btnSmOutline}>Deactivate</button>
+              ? <button onClick={() => ask({ title: `Deactivate ${s.name}?`, description: "They will no longer be able to sign in with their PIN. Their past work stays in the records.", label: "Deactivate", body: { action: "deactivateStaff", id: s.id } })} className={btnSmOutline}>Deactivate</button>
               : <span className="text-stone-400">inactive</span>}</span>
           </div>
         ))}
@@ -368,9 +400,12 @@ function StaffTab({ state, act }: { state: OwnerState; act: (b: Record<string, u
       <p className="text-xs text-stone-400 mt-2">PINs are stored hashed and are never shown anywhere — not here, not on any screen.</p>
       <div className="flex flex-wrap gap-2 mt-3">
         <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Name" className={inputCls} />
-        <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className={inputCls}>
-          <option value="server">Server</option><option value="kitchen">Kitchen</option><option value="manager">Manager</option><option value="owner">Owner</option>
-        </select>
+        <Select value={form.role} onValueChange={(v) => setForm({ ...form, role: v })}>
+          <SelectTrigger aria-label="Staff role" className="sm:w-44"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="server">Server</SelectItem><SelectItem value="kitchen">Kitchen</SelectItem><SelectItem value="manager">Manager</SelectItem><SelectItem value="owner">Owner</SelectItem>
+          </SelectContent>
+        </Select>
         <input value={form.pin} onChange={(e) => setForm({ ...form, pin: e.target.value })} placeholder="4–6 digit PIN" inputMode="numeric" className={`${inputCls} !w-36`} />
         <button onClick={() => { act({ action: "addStaff", ...form }); setForm({ name: "", role: "server", pin: "" }); }} className={btnDark}>Add staff</button>
       </div>
@@ -378,7 +413,7 @@ function StaffTab({ state, act }: { state: OwnerState; act: (b: Record<string, u
   );
 }
 
-function ScreensTab({ state, act }: { state: OwnerState; act: (b: Record<string, unknown>) => Promise<Record<string, unknown>> }) {
+function ScreensTab({ state, act, ask }: { state: OwnerState; act: (b: Record<string, unknown>) => Promise<Record<string, unknown>>; ask: AskFn }) {
   const [form, setForm] = useState({ name: "", role: "staff" });
   return (
     <div className={`${cardCls} p-5 max-w-2xl text-sm`}>
@@ -390,16 +425,19 @@ function ScreensTab({ state, act }: { state: OwnerState; act: (b: Record<string,
             <span className="font-medium">{s.name}</span>
             <span className="text-stone-500 capitalize">{s.role}</span>
             <span className={s.status === "paired" ? "text-emerald-700" : "text-amber-700"}>{s.status === "paired" ? "Connected" : `Waiting — code ${s.code}`}</span>
-            <button onClick={() => act({ action: "removeScreen", id: s.id })} className={`${btnSmOutline} ml-auto`}>Remove</button>
+            <button onClick={() => ask({ title: `Remove “${s.name}”?`, description: "This device will need a new pairing code before it can be used as a screen again.", label: "Remove screen", body: { action: "removeScreen", id: s.id } })} className={`${btnSmOutline} ml-auto`}>Remove</button>
           </div>
         ))}
         {state.screens.length === 0 && <p className="text-stone-500">No screens yet.</p>}
       </div>
       <div className="flex flex-wrap gap-2 mt-3">
         <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Screen name e.g. Bar tablet" className={inputCls} />
-        <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className={inputCls}>
-          <option value="staff">Staff tablet</option><option value="kitchen">Kitchen</option><option value="pos">POS counter</option><option value="owner">Owner</option>
-        </select>
+        <Select value={form.role} onValueChange={(v) => setForm({ ...form, role: v })}>
+          <SelectTrigger aria-label="Screen role" className="sm:w-44"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="staff">Staff tablet</SelectItem><SelectItem value="kitchen">Kitchen</SelectItem><SelectItem value="pos">POS counter</SelectItem><SelectItem value="owner">Owner</SelectItem>
+          </SelectContent>
+        </Select>
         <button onClick={() => { act({ action: "addScreen", ...form }); setForm({ name: "", role: "staff" }); }} className={btnDark}>Add a screen</button>
       </div>
     </div>

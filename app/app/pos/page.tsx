@@ -1,6 +1,8 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { money, usePoll, PinLogin, OfflineBanner, staffPost, btnSmOutline, cardCls, sectionTitleCls, SkeletonRows } from "@/app/_ui";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Minus, Plus } from "lucide-react";
 
 interface Item { id: number; name: string; priceCents: number; photoUrl: string; is86ed: number }
 interface Cat { id: number; name: string; items: Item[] }
@@ -88,12 +90,17 @@ export default function PosPage() {
         </div>
         <aside className={`${cardCls} p-5 lg:sticky lg:top-[68px] text-sm`}>
           <h2 className="font-display text-lg mb-3">Current order</h2>
-          <label className="block mb-3"><span className="block text-sm font-medium text-stone-700 mb-1.5">For</span>
-            <select value={tableId} onChange={(e) => setTableId(e.target.value)} className="w-full min-h-11 border border-stone-300 rounded-xl px-3 py-2 bg-white outline-none focus:border-stone-500">
-              <option value="">Counter / takeaway</option>
-              {state.floor.filter((f) => f.sessionId).map((f) => <option key={f.primaryTableId} value={f.primaryTableId}>{f.label} (session open)</option>)}
-            </select>
-          </label>
+          <div className="mb-3"><span className="block text-sm font-medium text-stone-700 mb-1.5">For</span>
+            <Select value={tableId || "counter"} onValueChange={(v) => setTableId(v === "counter" ? "" : v)}>
+              <SelectTrigger aria-label="Order destination">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="counter">Counter / takeaway</SelectItem>
+                {state.floor.filter((f) => f.sessionId).map((f) => <SelectItem key={f.primaryTableId} value={String(f.primaryTableId)}>{f.label} (session open)</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
           {cart.length === 0 && <p className="text-stone-500 py-2">Tap items to build the order.</p>}
           <div className="grid gap-2.5">
             {cart.map((l) => {
@@ -101,9 +108,9 @@ export default function PosPage() {
               return <div key={l.itemId} className="flex justify-between items-center gap-2">
                 <span className="flex-1 min-w-0 truncate">{item?.name}</span>
                 <span className="flex items-center gap-1.5 shrink-0">
-                  <button onClick={() => setCart(cart.map((x) => x.itemId === l.itemId ? { ...x, qty: Math.max(0, x.qty - 1) } : x).filter((x) => x.qty > 0))} className="w-9 h-9 flex items-center justify-center border border-stone-300 rounded-lg text-base transition active:bg-stone-100" aria-label="One less">−</button>
+                  <button onClick={() => setCart(cart.map((x) => x.itemId === l.itemId ? { ...x, qty: Math.max(0, x.qty - 1) } : x).filter((x) => x.qty > 0))} className="w-9 h-9 flex items-center justify-center border border-stone-300 rounded-lg transition active:bg-stone-100" aria-label="One less"><Minus className="w-4 h-4" /></button>
                   <span className="w-6 text-center font-medium tabular-nums">{l.qty}</span>
-                  <button onClick={() => setCart(cart.map((x) => x.itemId === l.itemId ? { ...x, qty: x.qty + 1 } : x))} className="w-9 h-9 flex items-center justify-center border border-stone-300 rounded-lg text-base transition active:bg-stone-100" aria-label="One more">+</button>
+                  <button onClick={() => setCart(cart.map((x) => x.itemId === l.itemId ? { ...x, qty: x.qty + 1 } : x))} className="w-9 h-9 flex items-center justify-center border border-stone-300 rounded-lg transition active:bg-stone-100" aria-label="One more"><Plus className="w-4 h-4" /></button>
                   <span className="w-16 text-right tabular-nums font-medium">{money((item?.priceCents ?? 0) * l.qty)}</span>
                 </span>
               </div>;

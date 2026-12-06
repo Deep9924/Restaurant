@@ -1,7 +1,9 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import { money, deviceId, cardCls, inputCls, btnOutline, IconCheck, IconBell, IconX, IconReceipt } from "@/app/_ui";
+import { money, deviceId, cardCls, inputCls, btnOutline, notifySuccess } from "@/app/_ui";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { Bell, Check, Minus, Plus, Receipt, X } from "lucide-react";
 
 interface ModOpt { id: number; name: string; priceDeltaCents: number }
 interface ModGroup { id: number; name: string; required: number; maxPicks: number; options: ModOpt[] }
@@ -105,7 +107,7 @@ export default function GuestPage() {
       items: cart.map((l) => ({ itemId: l.itemId, qty: l.qty, modifierIds: l.modifierIds, instructions: l.instructions, allergenNote: l.allergenNote })),
     });
     if (!ok) { setMsg(data.error ?? "Order could not be sent"); return; }
-    setCart([]); setMsg("Order sent — waiting for staff to confirm it."); setView("orders"); load();
+    setCart([]); setMsg(""); notifySuccess("Order sent — waiting for staff to confirm it.", "order-placed"); setView("orders"); load();
   };
 
   const callWaiter = async (reason: string) => {
@@ -139,7 +141,7 @@ export default function GuestPage() {
           </div>
         </div>
         {!sessionOpen && <p className="mt-3 text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-3.5 py-2.5">You can browse the menu. Ask staff to start your table when you are ready to order.</p>}
-        {msg && <p className="mt-3 text-sm bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl px-3.5 py-2.5 flex items-start gap-2 animate-rise"><IconCheck className="w-4 h-4 mt-0.5" /><span>{msg}</span></p>}
+        {msg && <p className="mt-3 text-sm bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl px-3.5 py-2.5 flex items-start gap-2 animate-rise"><Check className="w-4 h-4 mt-0.5" /><span>{msg}</span></p>}
       </div>
 
       <div className="flex items-center gap-2 px-4 mt-4">
@@ -151,7 +153,7 @@ export default function GuestPage() {
           ))}
         </nav>
         <button onClick={() => callWaiter("Help")} className={`${btnOutline} !min-h-[44px] px-3`} aria-label="Call staff">
-          <IconBell className="w-5 h-5" /><span className="hidden min-[400px]:inline">Call staff</span>
+          <Bell className="w-5 h-5" /><span className="hidden min-[400px]:inline">Call staff</span>
         </button>
       </div>
 
@@ -213,7 +215,7 @@ export default function GuestPage() {
         <section className="px-4 mt-5 grid gap-4">
           {(state.tableOrders ?? []).length === 0 && (
             <div className={`${cardCls} p-6 text-center`}>
-              <div className="mx-auto w-12 h-12 rounded-full bg-[#f3efe9] text-stone-400 flex items-center justify-center mb-3"><IconReceipt className="w-6 h-6" /></div>
+              <div className="mx-auto w-12 h-12 rounded-full bg-[#f3efe9] text-stone-400 flex items-center justify-center mb-3"><Receipt className="w-6 h-6" /></div>
               <p className="font-medium">No orders yet</p>
               <p className="text-sm text-stone-500 mt-1">When anyone at this table orders, it will show up here with live status.</p>
             </div>
@@ -236,7 +238,7 @@ export default function GuestPage() {
                         <div className="flex flex-col items-center w-8 shrink-0">
                           <span className={`w-6 h-6 rounded-full flex items-center justify-center border-2 ${done ? "text-white border-transparent" : isCurrent ? "bg-white" : "bg-white border-stone-200 text-transparent"}`}
                             style={done ? { background: brand } : isCurrent ? { borderColor: brand } : undefined}>
-                            {done ? <IconCheck className="w-3.5 h-3.5" /> : isCurrent ? <span className="w-2 h-2 rounded-full" style={{ background: brand }} /> : null}
+                            {done ? <Check className="w-3.5 h-3.5" /> : isCurrent ? <span className="w-2 h-2 rounded-full" style={{ background: brand }} /> : null}
                           </span>
                           <span className={`text-[10px] leading-tight text-center mt-1 ${done || isCurrent ? "font-semibold text-stone-800" : "text-stone-400"}`}>{s}</span>
                         </div>
@@ -252,7 +254,7 @@ export default function GuestPage() {
                       <li key={i.id} className="flex items-center gap-3">
                         {photo
                           ? <img src={photo} alt="" loading="lazy" className="w-11 h-11 rounded-lg object-cover shrink-0" />
-                          : <span className="w-11 h-11 rounded-lg bg-[#f3efe9] text-stone-300 flex items-center justify-center shrink-0"><IconReceipt className="w-5 h-5" /></span>}
+                          : <span className="w-11 h-11 rounded-lg bg-[#f3efe9] text-stone-300 flex items-center justify-center shrink-0"><Receipt className="w-5 h-5" /></span>}
                         <span className="flex-1 min-w-0">
                           <span className="block text-sm font-medium leading-snug">{i.qty} × {i.nameSnapshot}</span>
                           {i.modifiers.length > 0 && <span className="block text-xs text-stone-400 truncate">{i.modifiers.map((m) => m.name).join(", ")}</span>}
@@ -285,7 +287,7 @@ export default function GuestPage() {
       {view === "done" && (
         <section className="px-4 mt-5">
           <div className={`${cardCls} p-6 text-center`}>
-            <div className="mx-auto w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mb-3"><IconCheck className="w-7 h-7" /></div>
+            <div className="mx-auto w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mb-3"><Check className="w-7 h-7" /></div>
             <h2 className="font-display text-2xl mb-1">Thank you</h2>
             <p className="text-sm text-stone-500">Your bill is settled. A copy of your receipt can be emailed from the pay screen.</p>
             {r.reviewUrl && <a href={r.reviewUrl} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center min-h-11 px-5 mt-4 rounded-xl text-white text-sm font-medium transition duration-150 active:scale-[0.98]" style={{ background: brand }}>Leave a review</a>}
@@ -309,7 +311,7 @@ export default function GuestPage() {
                   <div key={l.key} className="flex items-center gap-2 py-1.5 text-sm">
                     <span className="flex-1 min-w-0 truncate">{l.qty} × {l.name}{l.modifierNames.length ? <span className="text-stone-400"> ({l.modifierNames.join(", ")})</span> : ""}</span>
                     <span className="tabular-nums">{money(l.unitCents * l.qty)}</span>
-                    <button className="w-8 h-8 -mr-1 flex items-center justify-center text-stone-400 transition active:scale-90" onClick={() => setCart(cart.filter((x) => x.key !== l.key))} aria-label={`Remove ${l.name}`}><IconX className="w-4 h-4" /></button>
+                    <button className="w-8 h-8 -mr-1 flex items-center justify-center text-stone-400 transition active:scale-90" onClick={() => setCart(cart.filter((x) => x.key !== l.key))} aria-label={`Remove ${l.name}`}><X className="w-4 h-4" /></button>
                   </div>
                 ))}
               </div>
@@ -349,12 +351,13 @@ function ItemSheet({ item, brand, onClose, onAdd }: { item: Item; brand: string;
   const unit = item.priceCents + chosen.reduce((a, o) => a + o.priceDeltaCents, 0);
   const missingRequired = item.modifierGroups.some((g) => g.required === 1 && !(sel[g.id]?.length));
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 animate-fade-in flex items-end justify-center" onClick={onClose}>
-      <div className="bg-white w-full max-w-md max-h-[90dvh] rounded-t-3xl flex flex-col animate-slide-up overflow-hidden" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={item.name}>
+    <Sheet open onOpenChange={(o) => { if (!o) onClose(); }}>
+      <SheetContent side="bottom" className="mx-auto max-h-[90dvh] w-full max-w-md gap-0 overflow-hidden rounded-t-3xl p-0">
+        <SheetTitle className="sr-only">{item.name}</SheetTitle>
+        <SheetDescription className="sr-only">{item.description}</SheetDescription>
         <div className="overflow-y-auto">
           <div className="relative">
             {item.photoUrl && <img src={item.photoUrl} alt={item.name} className="w-full h-56 object-cover" />}
-            <button onClick={onClose} aria-label="Close" className="absolute top-3 right-3 w-11 h-11 rounded-full bg-white/95 shadow-md flex items-center justify-center text-stone-700 transition active:scale-95"><IconX /></button>
             <span className="absolute top-3 left-1/2 -translate-x-1/2 w-10 h-1.5 rounded-full bg-white/70" aria-hidden="true" />
           </div>
           <div className="p-5">
@@ -377,7 +380,7 @@ function ItemSheet({ item, brand, onClose, onAdd }: { item: Item; brand: string;
                         style={on ? { borderColor: brand, backgroundColor: `${brand}0f` } : { borderColor: "#e7e5e4" }}>
                         <span className={`w-5 h-5 ${single ? "rounded-full" : "rounded-md"} border-2 flex items-center justify-center shrink-0 transition duration-150`}
                           style={on ? { background: brand, borderColor: brand } : { borderColor: "#d6d3d1" }}>
-                          {on && (single ? <span className="w-2 h-2 rounded-full bg-white" /> : <IconCheck className="w-3.5 h-3.5 text-white" />)}
+                          {on && (single ? <span className="w-2 h-2 rounded-full bg-white" /> : <Check className="w-3.5 h-3.5 text-white" />)}
                         </span>
                         <span className={`flex-1 ${on ? "font-medium" : ""}`}>{o.name}</span>
                         <span className="tabular-nums text-stone-500">{o.priceDeltaCents ? `+${money(o.priceDeltaCents)}` : ""}</span>
@@ -408,9 +411,9 @@ function ItemSheet({ item, brand, onClose, onAdd }: { item: Item; brand: string;
           {missingRequired && <p className="text-xs text-amber-700 mb-2">Choose the required options first.</p>}
           <div className="flex items-center gap-3">
             <div className="flex items-center border border-stone-300 rounded-xl overflow-hidden">
-              <button className="w-11 h-12 text-xl text-stone-600 transition active:bg-stone-100" onClick={() => setQty(Math.max(1, qty - 1))} aria-label="One less">−</button>
+              <button className="w-11 h-12 text-stone-600 transition active:bg-stone-100 flex items-center justify-center" onClick={() => setQty(Math.max(1, qty - 1))} aria-label="One less"><Minus className="w-5 h-5" /></button>
               <span className="w-8 text-center font-semibold tabular-nums">{qty}</span>
-              <button className="w-11 h-12 text-xl text-stone-600 transition active:bg-stone-100" onClick={() => setQty(qty + 1)} aria-label="One more">+</button>
+              <button className="w-11 h-12 text-stone-600 transition active:bg-stone-100 flex items-center justify-center" onClick={() => setQty(qty + 1)} aria-label="One more"><Plus className="w-5 h-5" /></button>
             </div>
             <button disabled={missingRequired} onClick={() => onAdd({
               key: `${item.id}-${Date.now()}`, itemId: item.id, name: item.name, unitCents: unit, qty,
@@ -421,8 +424,8 @@ function ItemSheet({ item, brand, onClose, onAdd }: { item: Item; brand: string;
             </button>
           </div>
         </div>
-      </div>
-    </div>
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -440,7 +443,7 @@ function BillView({ state, post, onPaid, reload }: { state: State; post: (b: Rec
     const p = (data as { payment?: { status: string }; note?: string });
     if (p.payment?.status === "failed") { setMsg("Card declined (simulated). Try the other test card or pay cash."); return; }
     if (p.payment?.status === "pending_cash") { setMsg(p.note ?? "Show staff — they will confirm your cash."); reload(); return; }
-    setMsg("Payment received."); reload(); onPaid();
+    notifySuccess("Payment received.", "payment-received"); reload(); onPaid();
   };
   const makeShares = async () => {
     const { ok, data } = await post({ action: "makeShares", tipPercent: tip });
@@ -497,7 +500,7 @@ function BillView({ state, post, onPaid, reload }: { state: State; post: (b: Rec
                   <div key={s.id} className="flex items-center justify-between gap-2 border border-stone-200 rounded-xl px-3.5 py-3 text-sm">
                     <span className="min-w-0"><span className="font-medium">{s.label}</span><span className="text-stone-500 tabular-nums"> · {money(s.amountCents)}</span></span>
                     {s.status === "open" && <button onClick={() => pay({ shareId: s.id, method: "card", cardToken: "ok" })} className="min-h-10 px-4 rounded-lg text-white text-sm font-medium shrink-0 transition duration-150 active:scale-[0.97]" style={{ background: state.restaurant.primaryColor }}>Pay share</button>}
-                    {s.status === "paid" && <span className="inline-flex items-center gap-1 text-emerald-700 font-medium bg-emerald-50 px-2.5 py-1 rounded-full text-xs shrink-0"><IconCheck className="w-3.5 h-3.5" />Paid</span>}
+                    {s.status === "paid" && <span className="inline-flex items-center gap-1 text-emerald-700 font-medium bg-emerald-50 px-2.5 py-1 rounded-full text-xs shrink-0"><Check className="w-3.5 h-3.5" />Paid</span>}
                     {s.status === "written_off" && <span className="text-stone-500 bg-stone-100 px-2.5 py-1 rounded-full text-xs shrink-0">Written off</span>}
                   </div>
                 ))}
@@ -507,7 +510,7 @@ function BillView({ state, post, onPaid, reload }: { state: State; post: (b: Rec
           </>
         )}
         {bill.dueCents <= 0 && (
-          <p className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5 mt-3 flex items-center gap-2"><IconCheck className="w-4 h-4" />This bill is fully paid. Thank you.</p>
+          <p className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5 mt-3 flex items-center gap-2"><Check className="w-4 h-4" />This bill is fully paid. Thank you.</p>
         )}
         {msg && <p className="text-sm mt-3 text-stone-700 bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2.5">{msg}</p>}
         <p className="text-xs text-stone-400 mt-3">Card payments are simulated in this phase — no real card is charged.</p>

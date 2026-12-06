@@ -1,5 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { WifiOff } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export const money = (c: number) => `$${(c / 100).toFixed(2)}`;
 
@@ -15,31 +18,63 @@ export const inputCls = "w-full min-h-11 border border-stone-300 rounded-xl px-3
 export const labelCls = "block text-sm font-medium text-stone-700 mb-1.5";
 export const sectionTitleCls = "text-xs font-semibold uppercase tracking-[0.08em] text-stone-500";
 
-/* ---- Icons (inline SVG, no emoji) ---- */
-const ic = "shrink-0";
-export function IconCheck({ className = "w-5 h-5" }: { className?: string }) {
-  return (<svg className={`${ic} ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>);
+/* ---- Icons: Lucide, re-exported under the names the screens already use ---- */
+export { Check as IconCheck, Bell as IconBell, Clock as IconClock, TriangleAlert as IconAlert, X as IconX, WifiOff as IconWifiOff, ChevronRight as IconChevronRight, Receipt as IconReceipt } from "lucide-react";
+
+/* ---- Toasts (Sonner): calm wording, deduped by message so rapid repeats
+   update the one toast instead of stacking ---- */
+export function notifySuccess(message: string, id?: string) { toast.success(message, { id: id ?? `ok:${message}` }); }
+export function notifyError(message: string, id?: string) { toast.error(message, { id: id ?? `err:${message}` }); }
+export function notifyInfo(message: string, id?: string) { toast(message, { id: id ?? `info:${message}` }); }
+
+/* ---- Shared confirm dialogs (shadcn Dialog) ---- */
+export const btnDanger = "inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-xl bg-red-700 text-white text-sm font-medium transition duration-150 hover:bg-red-800 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100";
+
+export function ConfirmDialog({ open, title, description, confirmLabel = "Confirm", danger = false, onConfirm, onClose, children }: {
+  open: boolean; title: string; description?: string; confirmLabel?: string; danger?: boolean;
+  onConfirm: () => void; onClose: () => void; children?: React.ReactNode;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          {description && <DialogDescription>{description}</DialogDescription>}
+        </DialogHeader>
+        {children}
+        <DialogFooter>
+          <button type="button" className={btnOutline} onClick={onClose}>Cancel</button>
+          <button type="button" className={danger ? btnDanger : btnDark} onClick={onConfirm}>{confirmLabel}</button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }
-export function IconBell({ className = "w-5 h-5" }: { className?: string }) {
-  return (<svg className={`${ic} ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>);
-}
-export function IconClock({ className = "w-4 h-4" }: { className?: string }) {
-  return (<svg className={`${ic} ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg>);
-}
-export function IconAlert({ className = "w-4 h-4" }: { className?: string }) {
-  return (<svg className={`${ic} ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></svg>);
-}
-export function IconX({ className = "w-5 h-5" }: { className?: string }) {
-  return (<svg className={`${ic} ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>);
-}
-export function IconWifiOff({ className = "w-4 h-4" }: { className?: string }) {
-  return (<svg className={`${ic} ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h.01" /><path d="M8.5 16.4a5 5 0 0 1 7 0" /><path d="M2 8.82a15 15 0 0 1 4.17-2.65" /><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76" /><path d="M16.85 11.25a10 10 0 0 1 2.22 1.68" /><path d="M5 13a10 10 0 0 1 5.24-2.76" /><path d="m2 2 20 20" /></svg>);
-}
-export function IconChevronRight({ className = "w-5 h-5" }: { className?: string }) {
-  return (<svg className={`${ic} ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>);
-}
-export function IconReceipt({ className = "w-8 h-8" }: { className?: string }) {
-  return (<svg className={`${ic} ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" /><path d="M8 7h8" /><path d="M8 11h8" /><path d="M8 15h5" /></svg>);
+
+export function PinConfirmDialog({ open, title, description, confirmLabel = "Confirm", onSubmit, onClose }: {
+  open: boolean; title: string; description?: string; confirmLabel?: string;
+  onSubmit: (pin: string) => void; onClose: () => void;
+}) {
+  const [pin, setPin] = useState("");
+  useEffect(() => { if (open) setPin(""); }, [open ]);
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          {description && <DialogDescription>{description}</DialogDescription>}
+        </DialogHeader>
+        <input type="password" inputMode="numeric" value={pin} autoFocus
+          onChange={(e) => setPin(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && pin) onSubmit(pin); }}
+          className="w-full border border-stone-300 rounded-xl px-3 py-3 text-center text-2xl tracking-[0.5em] bg-white outline-none transition focus:border-stone-500 focus:ring-2 focus:ring-stone-900/10" placeholder="••••" aria-label="Manager PIN" />
+        <DialogFooter>
+          <button type="button" className={btnOutline} onClick={onClose}>Cancel</button>
+          <button type="button" className={btnDanger} disabled={!pin} onClick={() => onSubmit(pin)}>{confirmLabel}</button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 /* ---- Loading skeletons ---- */
@@ -108,6 +143,7 @@ export function OfflineBanner() {
         } catch { rest.push(a); }
       }
       saveQueue(rest); setCount(rest.length);
+      if (q.length > 0 && rest.length === 0) notifySuccess("Back online — queued changes synced", "queue-synced");
     };
     window.addEventListener("online", flush);
     window.addEventListener("offline", update);
@@ -117,7 +153,7 @@ export function OfflineBanner() {
   if (online && count === 0) return null;
   return (
     <div className="sticky top-0 z-40 bg-amber-100 text-amber-900 text-sm px-4 py-2.5 border-b border-amber-200 flex items-center gap-2">
-      <IconWifiOff className="w-4 h-4" />
+      <WifiOff className="w-4 h-4" />
       <span>{online ? `Back online — ${count} queued change${count === 1 ? "" : "s"} syncing…` : `Offline — changes will sync when you reconnect${count ? ` (${count} queued)` : ""}`}</span>
     </div>
   );
