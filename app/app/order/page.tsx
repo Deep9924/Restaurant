@@ -4,6 +4,7 @@ import { webApi } from "@/lib/client/api";
 import type { MenuCategory, WebQuote } from "@/lib/client/types";
 import { money } from "@/components/shared/format";
 import { cardCls, inputCls } from "@/components/shared/primitives";
+import { QtyStepper } from "@/components/shared/QtyStepper";
 import { IconCheck } from "@/components/shared/icons";
 
 type QuoteState = { distanceKm: number; quotes: WebQuote[]; chosen: WebQuote | null };
@@ -121,9 +122,13 @@ export default function WebOrderPage() {
           <section className={`${cardCls} mx-4 mt-7 p-5`}>
             <h2 className="font-display text-xl mb-3">Your order</h2>
             {cart.length === 0 && <p className="text-sm text-stone-500">Nothing added yet — tap Add on anything that looks good.</p>}
-            <div className="grid gap-1.5 text-[15px]">
+            <div className="grid gap-1 text-[15px]">
               {cart.map((l) => { const i = flat.find((x) => x.id === l.itemId); return (
-                <div key={l.itemId} className="flex justify-between"><span>{l.qty} × {i?.name}</span><span className="tabular-nums">{money((i?.priceCents ?? 0) * l.qty)}</span></div> ); })}
+                <div key={l.itemId} className="flex items-center gap-2.5 py-1.5 border-b border-stone-100 last:border-0">
+                  <span className="flex-1 min-w-0 truncate">{i?.name}</span>
+                  <QtyStepper small qty={l.qty} onQty={(q) => setCart((prev) => q <= 0 ? prev.filter((x) => x.itemId !== l.itemId) : prev.map((x) => x.itemId === l.itemId ? { ...x, qty: q } : x))} />
+                  <span className="w-[70px] text-right tabular-nums font-medium">{money((i?.priceCents ?? 0) * l.qty)}</span>
+                </div> ); })}
               {cart.length > 0 && <div className="flex justify-between border-t border-stone-100 mt-1 pt-2 font-semibold"><span>Subtotal</span><span className="tabular-nums">{money(subtotal)}</span></div>}
             </div>
             <div className="flex bg-stone-200/60 rounded-xl p-1 mt-4">

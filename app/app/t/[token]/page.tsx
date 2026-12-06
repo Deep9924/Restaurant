@@ -4,17 +4,27 @@ import { useParams } from "next/navigation";
 import { guestApi } from "@/lib/client/api";
 import { deviceId } from "@/lib/client/device";
 import type { GuestCartLine, GuestState, MenuItem } from "@/lib/client/types";
-import { cardCls, inputCls } from "@/components/shared/primitives";
-import { notifySuccess } from "@/components/shared/notify";
+import { cardCls } from "@/components/shared/primitives";
+import { notifyError, notifySuccess } from "@/components/shared/notify";
 import { MenuHero } from "@/components/guest/MenuHero";
 import { GuestNav, type GuestView } from "@/components/guest/GuestNav";
 import { CategoryRail } from "@/components/guest/CategoryRail";
 import { DishCard } from "@/components/guest/DishCard";
 import { ItemSheet } from "@/components/guest/ItemSheet";
 import { CartBar } from "@/components/guest/CartBar";
+import { CartSheet } from "@/components/guest/CartSheet";
 import { OrderTracker } from "@/components/guest/OrderTracker";
 import { BillPanel } from "@/components/guest/BillPanel";
 import { DonePanel } from "@/components/guest/DonePanel";
+
+/** Two lines are "the same" when dish, options and notes all match —
+    adding the same thing twice merges quantities instead of stacking
+    duplicate lines. */
+function sameLine(a: GuestCartLine, b: GuestCartLine) {
+  return a.itemId === b.itemId
+    && [...a.modifierIds].sort((x, y) => x - y).join(",") === [...b.modifierIds].sort((x, y) => x - y).join(",")
+    && a.instructions === b.instructions && a.allergenNote === b.allergenNote;
+}
 
 export default function GuestPage() {
   const params = useParams<{ token: string }>();
@@ -22,8 +32,11 @@ export default function GuestPage() {
   const [state, setState] = useState<GuestState | null>(null);
   const [err, setErr] = useState("");
   const [name, setName] = useState("");
+  const [nameError, setNameError] = useState(false);
   const [cart, setCart] = useState<GuestCartLine[]>([]);
   const [detail, setDetail] = useState<MenuItem | null>(null);
+  const [editingLine, setEditingLine] = useState<GuestCartLine | null>(null);
+  const [cartOpen, setCartOpen] = useState(false);
   const [view, setView] = useState<GuestView>("menu");
   const [msg, setMsg] = useState("");
   const [reward, setReward] = useState<{ code: string; points: number } | null>(null);
@@ -69,6 +82,11 @@ export default function GuestPage() {
     state?.menu.forEach((c) => c.items.forEach((i) => m.set(i.id, i.photoUrl)));
     return m;
   }, [state]);
+  const itemById = useMemo(() => {
+    const m = new Map<number, MenuItem>();
+    state?.menu.forEach((c) => c.items.forEach((i) => m.set(i.id, i)));
+    return m;
+  }, [state]);
   const brand = state?.restaurant.primaryColor ?? "#b3401e";
 
   if (err) return (
@@ -89,16 +107,71 @@ export default function GuestPage() {
   const r = state.restaurant;
   const sessionOpen = Boolean(state.session);
 
+  /* ---- Cart operations: the cart is fully editable until it is sent. ---- */
+  const addLine = (line: GuestCartLine) => {
+    setCart((prev) => {
+      const ex = prev.find((l) => sameLine(l, line));
+      return ex ? prev.map((l) => l.key === ex.key ? { ...l, qty: Math.min(20, l.qty + line.qty) } : l) : [...prev, line];
+    });
+  };
+  const setLineQty = (key: string, qty: number) => {
+    setCart((prev) => qty <= 0 ? prev.filter((l) => l.key !== key) : prev.map((l) => l.key === key ? { ...l, qty: Math.min(20, qty) } : l));
+  };
+  const saveLine = (line: GuestCartLine) => {
+    setCart((prev) => {
+      const others = prev.filter((l) => l.key !== line.key);
+      const clash = others.find((l) => sameLine(l, line));
+      if (clash) return others.map((l) => l.key === clash.key ? { ...l, qty: Math.min(20, l.qty + line.qty) } : l);
+      return prev.map((l) => l.key === line.key ? line : l);
+    });
+    setEditingLine(null); setDetail(null);
+  };
+  /** Card quick controls for option-free dishes: key null = add a plain line. */
+  const quickQty = (item: MenuItem, key: string | null, qty: number) => {
+    if (key) { setLineQty(key, qty); return; }
+    addLine({ key: `${item.id}-plain`, itemId: item.id, name: item.name, unitCents: item.priceCents, qty, modifierIds: [], modifierNames: [], instructions: "", allergenNote: "" });
+  };
+  const plainKeyFor = (item: MenuItem): string | null => {
+    if (item.modifierGroups.length > 0) return null;
+    return cart.find((l) => l.itemId === item.id && l.modifierIds.length === 0 && !l.instructions && !l.allergenNote)?.key ?? null;
+  };
+  const inCartQty = (itemId: number) => cart.filter((l) => l.itemId === itemId).reduce((a, l) => a + l.qty, 0);
+
+  /** "Order this again": rebuild a past order's lines against the current
+      menu, matching saved modifier names to live options. */
+  const reorder = (order: NonNullable<GuestState["tableOrders"]>[number]) => {
+    const skipped: string[] = [];
+    let added = 0;
+    for (const i of order.items) {
+      const item = i.menuItemId ? itemById.get(i.menuItemId) : undefined;
+      if (!item || item.is86ed === 1) { skipped.push(i.nameSnapshot); continue; }
+      const modIds: number[] = []; const modNames: string[] = []; let unit = item.priceCents; let okLine = true;
+      for (const m of i.modifiers) {
+        let found: { id: number; name: string; priceDeltaCents: number } | undefined;
+        for (const g of item.modifierGroups) { found = g.options.find((o) => o.name === m.name) ?? found; if (found) break; }
+        if (!found) { okLine = false; break; }
+        modIds.push(found.id); modNames.push(found.name); unit += found.priceDeltaCents;
+      }
+      if (!okLine) { skipped.push(i.nameSnapshot); continue; }
+      addLine({ key: `${item.id}-${Date.now()}-${added}`, itemId: item.id, name: item.name, unitCents: unit, qty: i.qty, modifierIds: modIds, modifierNames: modNames, instructions: "", allergenNote: "" });
+      added++;
+    }
+    if (added > 0) { notifySuccess("Added to your order — review and send when ready.", "reorder"); setView("menu"); setCartOpen(true); }
+    if (skipped.length) notifyError(`No longer available: ${[...new Set(skipped)].join(", ")}`, "reorder-skip");
+    if (!added && !skipped.length) notifyError("Nothing could be re-added.", "reorder-none");
+  };
+
   const submitOrder = async () => {
-    if (!name.trim()) { setMsg("Add your name first so the table can see who ordered what."); return; }
+    if (!name.trim()) { setNameError(true); return; }
+    setNameError(false);
     localStorage.setItem(`tt_name_${token}`, name.trim());
     const { ok, data } = await post({
       action: "order", guestName: name.trim(), deviceId: devRef.current,
       idempotencyKey: `g-${devRef.current}-${Date.now()}`,
       items: cart.map((l) => ({ itemId: l.itemId, qty: l.qty, modifierIds: l.modifierIds, instructions: l.instructions, allergenNote: l.allergenNote })),
     });
-    if (!ok) { setMsg((data as { error?: string }).error ?? "Order could not be sent"); return; }
-    setCart([]); setMsg(""); notifySuccess("Order sent — waiting for staff to confirm it.", "order-placed"); setView("orders"); load();
+    if (!ok) { notifyError((data as { error?: string }).error ?? "Order could not be sent", "order-fail"); return; }
+    setCart([]); setCartOpen(false); notifySuccess("Order sent — waiting for staff to confirm it.", "order-placed"); setView("orders"); load();
   };
 
   const callWaiter = async (reason: string) => {
@@ -107,24 +180,25 @@ export default function GuestPage() {
     load();
   };
 
+  const editingItem = editingLine ? itemById.get(editingLine.itemId) ?? null : null;
+
   return (
-    <main className={`max-w-md mx-auto min-h-screen bg-[#faf8f5] ${view === "menu" && cart.length > 0 ? "pb-48" : "pb-16"}`}>
+    <main className={`max-w-md mx-auto min-h-screen bg-[#faf8f5] ${view === "menu" && cart.length > 0 ? "pb-28" : "pb-16"}`}>
       <MenuHero restaurant={r} tableLabel={state.tableLabel} sessionOpen={sessionOpen} msg={msg} />
-      <GuestNav view={view} onView={setView} onCallWaiter={callWaiter} />
+      <GuestNav view={view} dueCents={state.bill?.dueCents ?? 0} onView={setView} onCallWaiter={callWaiter} />
 
       {view === "menu" && (
         <>
-          <div className="px-4 mt-4">
-            <label className="block text-sm font-medium text-stone-700 mb-1.5" htmlFor="guest-name">Your name <span className="font-normal text-stone-400">(shown on your orders)</span></label>
-            <input id="guest-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Alex" className={inputCls} />
-          </div>
           <CategoryRail menu={state.menu} activeCat={activeCat} brand={brand} onSelect={setActiveCat} />
           {state.menu.map((c) => (
             <section key={c.id} id={`cat-${c.id}`} className="px-4 mt-6 scroll-mt-20">
               <h2 className="font-display text-[22px] leading-tight mb-3">{c.name}</h2>
               <div className="grid gap-3">
                 {c.items.map((item) => (
-                  <DishCard key={item.id} item={item} interactive={sessionOpen} onOpen={setDetail} />
+                  <DishCard key={item.id} item={item} canOrder={sessionOpen}
+                    inCartQty={inCartQty(item.id)} plainLineKey={plainKeyFor(item)}
+                    onOpen={setDetail}
+                    onQuickQty={(key, qty) => quickQty(item, key, qty)} />
                 ))}
               </div>
             </section>
@@ -133,7 +207,8 @@ export default function GuestPage() {
       )}
 
       {view === "orders" && (
-        <OrderTracker orders={state.tableOrders ?? []} photoById={photoById} brand={brand} onCall={callWaiter} />
+        <OrderTracker orders={state.tableOrders ?? []} photoById={photoById} brand={brand} onCall={callWaiter}
+          canOrder={sessionOpen} onReorder={reorder} />
       )}
 
       {view === "bill" && state.bill && (
@@ -144,13 +219,24 @@ export default function GuestPage() {
       )}
 
       {view === "menu" && cart.length > 0 && (
-        <CartBar cart={cart} cartCount={cartCount} cartTotal={cartTotal} sessionOpen={sessionOpen} brand={brand}
-          onRemove={(key) => setCart(cart.filter((x) => x.key !== key))} onSubmit={submitOrder} />
+        <CartBar cartCount={cartCount} cartTotal={cartTotal} brand={brand} onReview={() => setCartOpen(true)} />
       )}
 
-      {detail && (
-        <ItemSheet item={detail} brand={brand} onClose={() => setDetail(null)}
-          onAdd={(line) => { setCart([...cart, line]); setDetail(null); }} />
+      {cartOpen && cart.length > 0 && (
+        <CartSheet cart={cart} cartTotal={cartTotal} name={name} nameError={nameError} brand={brand}
+          onName={(v) => { setName(v); if (v.trim()) setNameError(false); }}
+          onQty={setLineQty}
+          onEdit={(line) => { setCartOpen(false); setEditingLine(line); }}
+          onSubmit={submitOrder}
+          onClose={() => setCartOpen(false)} />
+      )}
+
+      {(detail || editingItem) && (
+        <ItemSheet item={(editingItem ?? detail)!} brand={brand} canOrder={sessionOpen}
+          initial={editingLine}
+          onClose={() => { setDetail(null); setEditingLine(null); }}
+          onAdd={(line) => { addLine(line); setDetail(null); }}
+          onSave={saveLine} />
       )}
     </main>
   );

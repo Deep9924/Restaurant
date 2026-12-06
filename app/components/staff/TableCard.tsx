@@ -10,8 +10,8 @@ export const STATUS_DOT: Record<string, string> = {
   empty: "bg-stone-300", ordering: "bg-emerald-500", waiting_approval: "bg-amber-500", open_balance: "bg-stone-900", help: "bg-red-500", paid: "bg-emerald-500",
 };
 
-export function TableCard({ entry: f, selected, inCombine, onSelect, onToggleCombine }: {
-  entry: FloorEntry; selected: boolean; inCombine: boolean;
+export function TableCard({ entry: f, selected, inCombine, combineMode, onSelect, onToggleCombine }: {
+  entry: FloorEntry; selected: boolean; inCombine: boolean; combineMode: boolean;
   onSelect: (f: FloorEntry) => void; onToggleCombine: (tableId: number, on: boolean) => void;
 }) {
   const statusKey = f.needsClearing ? "" : f.status;
@@ -31,10 +31,12 @@ export function TableCard({ entry: f, selected, inCombine, onSelect, onToggleCom
         {f.pendingCount > 0 && <div className="text-sm text-amber-700 font-medium mt-1">{f.pendingCount} order{f.pendingCount > 1 ? "s" : ""} waiting</div>}
         {f.openCallCount > 0 && <div className="text-sm text-red-700 font-medium mt-1">Calling staff</div>}
       </button>
-      <label className="flex items-center gap-2 mt-2.5 pt-2.5 border-t border-stone-100 text-xs text-stone-500 cursor-pointer">
-        <input type="checkbox" className="w-4 h-4 accent-stone-900" checked={inCombine} onChange={(e) => onToggleCombine(f.primaryTableId, e.target.checked)} />
-        Select to combine
-      </label>
+      {combineMode && (
+        <label className="flex items-center gap-2 mt-2.5 pt-2.5 border-t border-stone-100 text-xs text-stone-500 cursor-pointer min-h-8">
+          <input type="checkbox" className="w-5 h-5 accent-stone-900" checked={inCombine} onChange={(e) => onToggleCombine(f.primaryTableId, e.target.checked)} />
+          Combine this table
+        </label>
+      )}
     </div>
   );
 }

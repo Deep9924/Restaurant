@@ -6,9 +6,11 @@ import type { GuestState } from "@/lib/client/types";
 
 const ORDER_STEPS = ["Placed", "Confirmed", "In the kitchen", "Served"];
 
-export function OrderTracker({ orders, photoById, brand, onCall }: {
+export function OrderTracker({ orders, photoById, brand, onCall, onReorder, canOrder }: {
   orders: NonNullable<GuestState["tableOrders"]>; photoById: Map<number, string>; brand: string;
   onCall: (reason: string) => void;
+  onReorder?: (order: NonNullable<GuestState["tableOrders"]>[number]) => void;
+  canOrder?: boolean;
 }) {
   return (
     <section className="px-4 mt-5 grid gap-4">
@@ -63,9 +65,14 @@ export function OrderTracker({ orders, photoById, brand, onCall }: {
                 );
               })}
             </ul>
-            <div className="flex justify-between border-t border-stone-100 mt-3 pt-2.5 text-sm">
+            <div className="flex justify-between items-center border-t border-stone-100 mt-3 pt-2.5 text-sm">
               <span className="text-stone-500">Order total</span><span className="font-semibold tabular-nums">{money(total)}</span>
             </div>
+            {canOrder && onReorder && (
+              <button onClick={() => onReorder(o)} className="btn-brand w-full min-h-11 mt-3 rounded-xl text-white text-sm font-semibold transition duration-150 active:scale-[0.98]" style={{ background: brand }}>
+                Order this again
+              </button>
+            )}
           </div>
         );
       })}

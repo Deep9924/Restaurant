@@ -21,6 +21,7 @@ export default function StaffPage() {
   const [state, setState] = useState<StaffState | null>(null);
   const [selected, setSelected] = useState<FloorEntry | null>(null);
   const [combineSel, setCombineSel] = useState<number[]>([]);
+  const [combineMode, setCombineMode] = useState(false);
   const [msg, setMsg] = useState("");
   const [blockTarget, setBlockTarget] = useState<{ sessionId: number; deviceId: string } | null>(null);
   const [writeOffShare, setWriteOffShare] = useState<{ id: number; label: string; amountCents: number } | null>(null);
@@ -70,20 +71,25 @@ export default function StaffPage() {
       </header>
       {msg && <p className="mx-4 mt-3 text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-3.5 py-2.5 animate-rise">{msg}</p>}
 
+      {/* Mobile order: calls → approvals → floor → table panel → redeem.
+          Desktop: panel + redeem sit in the right column. */}
       <div className="grid lg:grid-cols-[1fr_380px] gap-4 p-4 items-start">
         <div>
           <WaiterCalls calls={state.calls} act={act} />
           <PendingOrders orders={state.pendingOrders} act={act} onBlock={setBlockTarget} />
-          <FloorGrid floor={state.floor} selectedId={selected?.primaryTableId ?? null} combineSel={combineSel}
+          <FloorGrid floor={state.floor} selectedId={selected?.primaryTableId ?? null} combineSel={combineSel} combineMode={combineMode}
             onSelect={setSelected}
+            onToggleCombineMode={() => { setCombineMode((m) => !m); setCombineSel([]); }}
             onToggleCombine={(id, on) => setCombineSel(on ? [...combineSel, id] : combineSel.filter((x) => x !== id))}
             onCombineRequest={() => setCombineOpen(true)} onClearCombine={() => setCombineSel([])} />
-          <RewardRedeem act={act} sessionId={selected?.sessionId} onMessage={setMsg} />
         </div>
 
-        <SessionPanel state={state} selected={selected} act={act}
-          onRequestClose={() => { setKeepCombined(false); setCloseOpen(true); }}
-          onWriteOff={setWriteOffShare} onSeparate={setSeparateTarget} />
+        <div className="grid gap-4 lg:sticky lg:top-[68px]">
+          <SessionPanel state={state} selected={selected} act={act}
+            onRequestClose={() => { setKeepCombined(false); setCloseOpen(true); }}
+            onWriteOff={setWriteOffShare} onSeparate={setSeparateTarget} />
+          <RewardRedeem act={act} sessionId={selected?.sessionId} onMessage={setMsg} />
+        </div>
       </div>
 
       <ConfirmDialog
@@ -117,7 +123,7 @@ export default function StaffPage() {
         description={`${combineSel.length} tables will share one session and one bill. Guests at any of them order into the same bill.`}
         confirmLabel="Combine into one bill"
         onClose={() => setCombineOpen(false)}
-        onConfirm={async () => { await act({ action: "combine", tableIds: combineSel }, "Combine tables"); setCombineSel([]); setCombineOpen(false); }}
+        onConfirm={async () => { await act({ action: "combine", tableIds: combineSel }, "Combine tables"); setCombineSel([]); setCombineMode(false); setCombineOpen(false); }}
       />
       <ConfirmDialog
         open={closeOpen && Boolean(selected?.sessionId)}

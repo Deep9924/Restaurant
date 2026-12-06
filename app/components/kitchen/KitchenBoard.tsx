@@ -1,11 +1,11 @@
 "use client";
 import { IconCheck } from "@/components/shared/icons";
 import { KdsOrderCard } from "@/components/kitchen/KdsOrderCard";
-import type { StaffState } from "@/lib/client/types";
+import type { KdsOrder, StaffState } from "@/lib/client/types";
 
-export function KitchenBoard({ state, station, staffName, onStation, onBump }: {
+export function KitchenBoard({ state, station, staffName, onStation, onBump, onBumpAll }: {
   state: StaffState; station: string; staffName: string;
-  onStation: (s: string) => void; onBump: (itemId: number) => void;
+  onStation: (s: string) => void; onBump: (itemId: number) => void; onBumpAll: (order: KdsOrder) => void;
 }) {
   return (
     <>
@@ -28,7 +28,7 @@ export function KitchenBoard({ state, station, staffName, onStation, onBump }: {
           </div>
         )}
         {state.kds.map((o) => (
-          <KdsOrderCard key={o.orderId} order={o} onBump={onBump} />
+          <KdsOrderCard key={o.orderId} order={o} onBump={onBump} onBumpAll={onBumpAll} />
         ))}
       </div>
     </>

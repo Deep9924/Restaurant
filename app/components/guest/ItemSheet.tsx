@@ -1,19 +1,40 @@
 "use client";
 import { useState } from "react";
-import { Check, Minus, Plus } from "lucide-react";
+import { Check } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { money } from "@/components/shared/format";
 import { inputCls } from "@/components/shared/primitives";
+import { QtyStepper } from "@/components/shared/QtyStepper";
 import type { GuestCartLine, MenuItem, ModifierGroup, ModifierOption } from "@/lib/client/types";
 
 const NOTE_CHIPS = ["No onion", "Extra spicy", "Less salt", "Allergy — see note"];
 
-export function ItemSheet({ item, brand, onClose, onAdd }: { item: MenuItem; brand: string; onClose: () => void; onAdd: (l: GuestCartLine) => void }) {
-  const [qty, setQty] = useState(1);
-  const [sel, setSel] = useState<Record<number, number[]>>({});
+export function ItemSheet({ item, brand, canOrder, initial, onClose, onAdd, onSave }: {
+  item: MenuItem; brand: string;
+  /** False in menu-only mode: the dish can be browsed, not ordered. */
+  canOrder: boolean;
+  /** When set, the sheet edits this existing cart line in place. */
+  initial?: GuestCartLine | null;
+  onClose: () => void;
+  onAdd: (l: GuestCartLine) => void;
+  onSave?: (l: GuestCartLine) => void;
+}) {
+  const editing = Boolean(initial);
+  const [qty, setQty] = useState(initial?.qty ?? 1);
+  const [sel, setSel] = useState<Record<number, number[]>>(() => {
+    if (!initial) return {};
+    const out: Record<number, number[]> = {};
+    for (const g of item.modifierGroups) {
+      const picked = g.options.filter((o) => initial.modifierIds.includes(o.id)).map((o) => o.id);
+      if (picked.length) out[g.id] = picked;
+    }
+    return out;
+  });
+  // Note chips write into the instructions text; when editing, the saved
+  // instructions come back as one text block in the notes field.
   const [chips, setChips] = useState<string[]>([]);
-  const [notes, setNotes] = useState("");
-  const [allergen, setAllergen] = useState("");
+  const [notes, setNotes] = useState(initial?.instructions ?? "");
+  const [allergen, setAllergen] = useState(initial?.allergenNote ?? "");
   const toggle = (g: ModifierGroup, opt: ModifierOption) => {
     const cur = sel[g.id] ?? [];
     if (cur.includes(opt.id)) setSel({ ...sel, [g.id]: cur.filter((x) => x !== opt.id) });
@@ -23,6 +44,12 @@ export function ItemSheet({ item, brand, onClose, onAdd }: { item: MenuItem; bra
   const chosen = item.modifierGroups.flatMap((g) => g.options.filter((o) => (sel[g.id] ?? []).includes(o.id)));
   const unit = item.priceCents + chosen.reduce((a, o) => a + o.priceDeltaCents, 0);
   const missingRequired = item.modifierGroups.some((g) => g.required === 1 && !(sel[g.id]?.length));
+  const buildLine = (): GuestCartLine => ({
+    key: initial?.key ?? `${item.id}-${Date.now()}`,
+    itemId: item.id, name: item.name, unitCents: unit, qty,
+    modifierIds: chosen.map((o) => o.id), modifierNames: chosen.map((o) => o.name),
+    instructions: [...chips, notes.trim()].filter(Boolean).join("; "), allergenNote: allergen,
+  });
   return (
     <Sheet open onOpenChange={(o) => { if (!o) onClose(); }}>
       <SheetContent side="bottom" className="mx-auto max-h-[90dvh] w-full max-w-md gap-0 overflow-hidden rounded-t-3xl p-0">
@@ -63,39 +90,40 @@ export function ItemSheet({ item, brand, onClose, onAdd }: { item: MenuItem; bra
                 </div>
               </div>
             ))}
-            <div className="mt-6">
-              <div className="font-semibold text-[15px] mb-2">Notes for the kitchen</div>
-              <div className="flex flex-wrap gap-2 mb-2.5">
-                {NOTE_CHIPS.map((chip) => {
-                  const on = chips.includes(chip);
-                  return (
-                    <button key={chip} aria-pressed={on} onClick={() => setChips(on ? chips.filter((c) => c !== chip) : [...chips, chip])}
-                      className={`min-h-9 px-3.5 rounded-full border text-[13px] font-medium transition duration-150 active:scale-[0.97] ${on ? "bg-stone-900 text-white border-stone-900" : "bg-white border-stone-300 text-stone-700"}`}>{chip}</button>
-                  );
-                })}
+            {canOrder && (
+              <div className="mt-6">
+                <div className="font-semibold text-[15px] mb-2">Notes for the kitchen</div>
+                <div className="flex flex-wrap gap-2 mb-2.5">
+                  {NOTE_CHIPS.map((chip) => {
+                    const on = chips.includes(chip);
+                    return (
+                      <button key={chip} aria-pressed={on} onClick={() => setChips(on ? chips.filter((c) => c !== chip) : [...chips, chip])}
+                        className={`min-h-9 px-3.5 rounded-full border text-[13px] font-medium transition duration-150 active:scale-[0.97] ${on ? "bg-stone-900 text-white border-stone-900" : "bg-white border-stone-300 text-stone-700"}`}>{chip}</button>
+                    );
+                  })}
+                </div>
+                <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className={`${inputCls} resize-none`} placeholder="Anything else?" />
+                <input value={allergen} onChange={(e) => setAllergen(e.target.value)} className={`${inputCls} mt-2.5`} placeholder="Allergy note (optional)" />
               </div>
-              <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className={`${inputCls} resize-none`} placeholder="Anything else?" />
-              <input value={allergen} onChange={(e) => setAllergen(e.target.value)} className={`${inputCls} mt-2.5`} placeholder="Allergy note (optional)" />
-            </div>
+            )}
             <div className="h-2" />
           </div>
         </div>
         <div className="shrink-0 border-t border-stone-200 bg-white px-5 pt-3" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
-          {missingRequired && <p className="text-xs text-amber-700 mb-2">Choose the required options first.</p>}
-          <div className="flex items-center gap-3">
-            <div className="flex items-center border border-stone-300 rounded-xl overflow-hidden">
-              <button className="w-11 h-12 text-stone-600 transition active:bg-stone-100 flex items-center justify-center" onClick={() => setQty(Math.max(1, qty - 1))} aria-label="One less"><Minus className="w-5 h-5" /></button>
-              <span className="w-8 text-center font-semibold tabular-nums">{qty}</span>
-              <button className="w-11 h-12 text-stone-600 transition active:bg-stone-100 flex items-center justify-center" onClick={() => setQty(qty + 1)} aria-label="One more"><Plus className="w-5 h-5" /></button>
-            </div>
-            <button disabled={missingRequired} onClick={() => onAdd({
-              key: `${item.id}-${Date.now()}`, itemId: item.id, name: item.name, unitCents: unit, qty,
-              modifierIds: chosen.map((o) => o.id), modifierNames: chosen.map((o) => o.name),
-              instructions: [...chips, notes.trim()].filter(Boolean).join("; "), allergenNote: allergen,
-            })} className="btn-brand flex-1 min-h-12 rounded-xl text-white font-semibold transition duration-150 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100" style={{ background: brand }}>
-              Add · {money(unit * qty)}
-            </button>
-          </div>
+          {canOrder ? (
+            <>
+              {missingRequired && <p className="text-xs text-amber-700 mb-2">Choose the required options first.</p>}
+              <div className="flex items-center gap-3">
+                <QtyStepper qty={qty} onQty={(q) => setQty(Math.max(1, q))} />
+                <button disabled={missingRequired} onClick={() => { const line = buildLine(); if (editing && onSave) onSave(line); else onAdd(line); }}
+                  className="btn-brand flex-1 min-h-12 rounded-xl text-white font-semibold transition duration-150 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100" style={{ background: brand }}>
+                  {editing ? "Save" : "Add"} · {money(unit * qty)}
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-stone-500 text-center py-1.5">Ordering opens when staff start your table — ask any server.</p>
+          )}
         </div>
       </SheetContent>
     </Sheet>

@@ -3,18 +3,67 @@ import { useState } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { dollarsToCents, money } from "@/components/shared/format";
-import { btnDark, btnOutline, btnSmOutline, cardCls, inputCls } from "@/components/shared/primitives";
-import type { AskFn, OwnerState } from "@/lib/client/types";
+import { btnDark, btnOutline, btnSmDark, btnSmOutline, cardCls, inputCls } from "@/components/shared/primitives";
+import type { AskFn, MenuItem, OwnerState } from "@/lib/client/types";
 import type { OwnerActFn } from "@/components/owner/types";
 
+type ItemForm = { name: string; description: string; price: string; categoryId: string; stationId: string; photoUrl: string; isAlcohol: boolean };
+const EMPTY_FORM: ItemForm = { name: "", description: "", price: "", categoryId: "", stationId: "", photoUrl: "", isAlcohol: false };
+
 export function MenuTab({ state, act, ask }: { state: OwnerState; act: OwnerActFn; ask: AskFn }) {
-  const [form, setForm] = useState({ name: "", description: "", price: "", categoryId: "", stationId: "", photoUrl: "", isAlcohol: false });
+  const [form, setForm] = useState<ItemForm>(EMPTY_FORM);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [priceEdit, setPriceEdit] = useState<{ id: number; value: string } | null>(null);
   const [newCat, setNewCat] = useState("");
   const [modForm, setModForm] = useState({ itemId: "", name: "", options: "" });
-  const submitItem = async () => {
-    await act({ action: "saveItem", item: { name: form.name, description: form.description, priceCents: dollarsToCents(form.price || "0"), categoryId: Number(form.categoryId), stationId: Number(form.stationId), photoUrl: form.photoUrl, isAlcohol: form.isAlcohol, allergens: [], tags: [] } });
-    setForm({ name: "", description: "", price: "", categoryId: "", stationId: "", photoUrl: "", isAlcohol: false });
+
+  const allItems = state.menu.flatMap((c) => c.items);
+  /** Save an existing item with some fields changed and EVERYTHING else
+      preserved (allergens, tags, spice, sold-out state, modifiers live
+      server-side and are untouched). */
+  const saveExisting = async (item: MenuItem, overrides: Partial<{ name: string; description: string; priceCents: number; photoUrl: string; categoryId: number; stationId: number; isAlcohol: boolean }>) => {
+    await act({
+      action: "saveItem",
+      item: {
+        id: item.id, name: item.name, description: item.description, priceCents: item.priceCents,
+        categoryId: item.categoryId, stationId: item.stationId, photoUrl: item.photoUrl,
+        isAlcohol: item.isAlcohol === 1, is86ed: item.is86ed === 1,
+        allergens: item.allergens, tags: item.tags, spiceLevel: item.spiceLevel,
+        ...overrides,
+      },
+    });
   };
+  const startEdit = (item: MenuItem) => {
+    setEditingId(item.id);
+    setForm({
+      name: item.name, description: item.description, price: (item.priceCents / 100).toFixed(2),
+      categoryId: String(item.categoryId ?? ""), stationId: String(item.stationId ?? ""),
+      photoUrl: item.photoUrl, isAlcohol: item.isAlcohol === 1,
+    });
+  };
+  const cancelEdit = () => { setEditingId(null); setForm(EMPTY_FORM); };
+  const submitItem = async () => {
+    if (editingId) {
+      const item = allItems.find((i) => i.id === editingId);
+      if (item) {
+        await saveExisting(item, {
+          name: form.name, description: form.description, priceCents: dollarsToCents(form.price || "0"),
+          photoUrl: form.photoUrl, categoryId: Number(form.categoryId), stationId: Number(form.stationId),
+          isAlcohol: form.isAlcohol,
+        });
+      }
+      cancelEdit();
+      return;
+    }
+    await act({ action: "saveItem", item: { name: form.name, description: form.description, priceCents: dollarsToCents(form.price || "0"), categoryId: Number(form.categoryId), stationId: Number(form.stationId), photoUrl: form.photoUrl, isAlcohol: form.isAlcohol, allergens: [], tags: [] } });
+    setForm(EMPTY_FORM);
+  };
+  const submitPrice = async (item: MenuItem) => {
+    if (!priceEdit) return;
+    await saveExisting(item, { priceCents: dollarsToCents(priceEdit.value || "0") });
+    setPriceEdit(null);
+  };
+
   return (
     <div className="grid gap-4">
       {state.menu.map((c) => (
@@ -25,13 +74,30 @@ export function MenuTab({ state, act, ask }: { state: OwnerState; act: OwnerActF
             {c.items.map((i) => (
               <div key={i.id} className="flex items-center gap-3 text-sm border border-stone-100 rounded-xl px-3 py-2.5 transition duration-150 hover:bg-stone-50">
                 {i.photoUrl && <img src={i.photoUrl} alt="" loading="lazy" className="w-11 h-11 rounded-lg object-cover shrink-0" />}
-                <span className="font-medium">{i.name}</span><span className="text-stone-500 tabular-nums">{money(i.priceCents)}</span>
+                <span className="font-medium">{i.name}</span>
+                {priceEdit?.id === i.id ? (
+                  <span className="flex items-center gap-1.5">
+                    <input autoFocus value={priceEdit.value} onChange={(e) => setPriceEdit({ id: i.id, value: e.target.value })}
+                      onKeyDown={(e) => { if (e.key === "Enter") submitPrice(i); if (e.key === "Escape") setPriceEdit(null); }}
+                      inputMode="decimal" aria-label={`Price for ${i.name}`}
+                      className="w-24 min-h-10 border border-stone-300 rounded-lg px-2.5 text-base tabular-nums outline-none focus:border-stone-500 focus:ring-2 focus:ring-stone-900/10" />
+                    <button onClick={() => submitPrice(i)} className={btnSmDark}>Save</button>
+                    <button onClick={() => setPriceEdit(null)} className={btnSmOutline}>Cancel</button>
+                  </span>
+                ) : (
+                  <button onClick={() => setPriceEdit({ id: i.id, value: (i.priceCents / 100).toFixed(2) })}
+                    className="tabular-nums text-stone-600 underline decoration-dotted decoration-stone-300 underline-offset-4 px-1 py-1.5 rounded-md transition active:bg-stone-100"
+                    aria-label={`Edit price of ${i.name}`} title="Tap to edit price">
+                    {money(i.priceCents)}
+                  </button>
+                )}
                 {i.is86ed === 1 && <span className="text-red-700 text-xs font-semibold bg-red-50 px-2 py-0.5 rounded-full">sold out</span>}
                 <span className="ml-auto flex items-center gap-3">
                   <span className="flex items-center gap-2 text-xs text-stone-500">
                     <Switch checked={i.is86ed === 1} onCheckedChange={() => act({ action: "toggle86", id: i.id })} aria-label={`Sold out: ${i.name}`} />
                     Sold out
                   </span>
+                  <button onClick={() => startEdit(i)} className={btnSmOutline}>Edit</button>
                   <button onClick={() => ask({ title: `Remove “${i.name}”?`, description: "It disappears from the menu right away. Orders already placed keep their records.", label: "Remove item", body: { action: "deleteItem", id: i.id } })} className={btnSmOutline}>Remove</button>
                 </span>
               </div>
@@ -45,7 +111,7 @@ export function MenuTab({ state, act, ask }: { state: OwnerState; act: OwnerActF
         </section>
       ))}
       <section className={`${cardCls} p-5 text-sm`}>
-        <h2 className="font-display text-lg mb-3">Add an item</h2>
+        <h2 className="font-display text-lg mb-3">{editingId ? `Edit item — ${form.name}` : "Add an item"}</h2>
         <div className="grid sm:grid-cols-2 gap-2">
           <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Name" className={inputCls} />
           <input value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} placeholder="Price e.g. 12.50" className={inputCls} />
@@ -61,7 +127,10 @@ export function MenuTab({ state, act, ask }: { state: OwnerState; act: OwnerActF
           </Select>
           <label className="flex gap-2.5 items-center cursor-pointer"><Switch checked={form.isAlcohol} onCheckedChange={(v) => setForm({ ...form, isAlcohol: v })} aria-label="Alcohol" /> Alcohol (liquor tax applies)</label>
         </div>
-        <button onClick={submitItem} className={`${btnDark} mt-3`}>Add item</button>
+        <div className="flex gap-2 mt-3">
+          <button onClick={submitItem} className={btnDark}>{editingId ? "Save changes" : "Add item"}</button>
+          {editingId && <button onClick={cancelEdit} className={btnOutline}>Cancel editing</button>}
+        </div>
         <div className="flex gap-2 mt-4">
           <input value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="New category name" className={`${inputCls} flex-1`} />
           <button onClick={() => { act({ action: "addCategory", name: newCat }); setNewCat(""); }} className={btnOutline}>Add category</button>

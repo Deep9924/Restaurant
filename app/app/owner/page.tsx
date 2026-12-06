@@ -66,7 +66,7 @@ export default function OwnerPage() {
         <TabsContent value="settings"><SettingsTab state={state} act={act} setMsg={setMsg} /></TabsContent>
         <TabsContent value="staff"><StaffTab state={state} act={act} ask={ask} /></TabsContent>
         <TabsContent value="screens"><ScreensTab state={state} act={act} ask={ask} /></TabsContent>
-        <TabsContent value="setup"><SetupTab state={state} act={act} /></TabsContent>
+        <TabsContent value="setup"><SetupTab state={state} act={act} onGo={setTab} /></TabsContent>
       </div>
       </Tabs>
       <ConfirmDialog

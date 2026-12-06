@@ -15,7 +15,7 @@ export function SessionPanel({ state, selected, act, onRequestClose, onWriteOff,
   const [moveTarget, setMoveTarget] = useState("");
   const [moveMsg, setMoveMsg] = useState("");
   return (
-    <aside className={`${cardCls} p-5 lg:sticky lg:top-[68px]`}>
+    <aside className={`${cardCls} p-5`}>
       {!selected && (
         <div className="text-center py-4">
           <p className="font-display text-lg mb-1">No table selected</p>
@@ -88,6 +88,9 @@ export function SessionPanel({ state, selected, act, onRequestClose, onWriteOff,
                   </div>
                   <p className="text-xs text-stone-400 mt-1.5">Orders stay with {selected.label} when a table separates.</p>
                 </div>
+              )}
+              {selected.dueCents > 0 && (
+                <p className="text-stone-500 leading-relaxed">The bill is still open. Guests can pay from their phones, cash can be confirmed above, and open shares can be written off — the session can close once the balance is settled.</p>
               )}
               <button onClick={onRequestClose} className="w-full min-h-12 rounded-xl border-2 border-stone-900 font-semibold transition duration-150 hover:bg-stone-900 hover:text-white active:scale-[0.98]">Close session</button>
             </>

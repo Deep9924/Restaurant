@@ -3,7 +3,8 @@ import { elapsed, timerClass } from "@/components/shared/format";
 import { IconAlert, IconCheck, IconClock } from "@/components/shared/icons";
 import type { KdsOrder } from "@/lib/client/types";
 
-export function KdsOrderCard({ order: o, onBump }: { order: KdsOrder; onBump: (itemId: number) => void }) {
+export function KdsOrderCard({ order: o, onBump, onBumpAll }: { order: KdsOrder; onBump: (itemId: number) => void; onBumpAll: (order: KdsOrder) => void }) {
+  const queuedCount = o.items.filter((i) => i.status === "queued").length;
   return (
     <article className="bg-[#221a15] border border-white/10 rounded-2xl p-4 shadow-[0_2px_8px_rgba(0,0,0,0.35)]">
       <div className="flex items-center gap-2.5">
@@ -12,6 +13,9 @@ export function KdsOrderCard({ order: o, onBump }: { order: KdsOrder; onBump: (i
         <span className={`ml-auto inline-flex items-center gap-1.5 text-sm px-2.5 py-1 rounded-full font-semibold tabular-nums shrink-0 ${timerClass(o.approvedAt ?? o.createdAt)}`}>
           <IconClock className="w-4 h-4" />{elapsed(o.approvedAt ?? o.createdAt)}
         </span>
+        {queuedCount > 1 && (
+          <button onClick={() => onBumpAll(o)} className="min-h-11 px-4 bg-emerald-600 text-white rounded-xl text-sm font-semibold shrink-0 transition duration-150 hover:bg-emerald-500 active:bg-emerald-700 active:scale-[0.97]">All done</button>
+        )}
       </div>
       <ul className="mt-3.5 grid gap-2">
         {o.items.map((i) => (

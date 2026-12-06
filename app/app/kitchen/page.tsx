@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { staffApi } from "@/lib/client/api";
 import { usePoll } from "@/lib/client/hooks";
 import { staffPost } from "@/lib/client/offline";
-import type { StaffState } from "@/lib/client/types";
+import type { KdsOrder, StaffState } from "@/lib/client/types";
 import { SkeletonRows } from "@/components/shared/primitives";
 import { PinLogin } from "@/components/shared/PinLogin";
 import { OfflineBanner } from "@/components/shared/OfflineBanner";
@@ -28,11 +28,17 @@ export default function KitchenPage() {
   if (!state) return <main className="min-h-screen bg-[#171210] p-4" aria-label="Loading"><SkeletonRows rows={3} dark /></main>;
 
   const bump = async (itemId: number) => { await staffPost({ action: "bumpItem", itemId }, "Bump item"); load(); };
+  const bumpAll = async (order: KdsOrder) => {
+    for (const i of order.items) {
+      if (i.status === "queued") await staffPost({ action: "bumpItem", itemId: i.id }, "Bump item");
+    }
+    load();
+  };
 
   return (
     <main className="min-h-screen bg-[#171210] text-stone-50">
       <OfflineBanner />
-      <KitchenBoard state={state} station={station} staffName={staff.name} onStation={setStation} onBump={bump} />
+      <KitchenBoard state={state} station={station} staffName={staff.name} onStation={setStation} onBump={bump} onBumpAll={bumpAll} />
     </main>
   );
 }

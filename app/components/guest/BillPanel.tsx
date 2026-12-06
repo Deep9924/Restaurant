@@ -68,8 +68,8 @@ export function BillPanel({ state, post, onPaid, reload }: { state: GuestState; 
                 <button onClick={() => pay({ tipPercent: tip, method: "card", cardToken: "ok" })} className="btn-brand w-full min-h-12 rounded-xl text-white font-semibold transition duration-150 active:scale-[0.98]" style={{ background: state.restaurant.primaryColor }}>
                   Pay {money(bill.dueCents + tipCents)} by card (simulated)
                 </button>
-                <button onClick={() => pay({ tipPercent: tip, method: "card", cardToken: "decline" })} className={`${btnOutline} w-full`}>Test a declined card</button>
                 <button onClick={() => pay({ tipPercent: tip, method: "cash" })} className={`${btnOutline} w-full`}>Pay cash at the counter</button>
+                <button onClick={() => pay({ tipPercent: tip, method: "card", cardToken: "decline" })} className="text-xs text-stone-400 underline underline-offset-2 py-1 justify-self-center">Demo: simulate a declined card</button>
               </div>
             )}
             {mode === "split" && (
