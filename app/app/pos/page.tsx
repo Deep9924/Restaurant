@@ -47,7 +47,10 @@ export default function PosPage() {
   };
   const payLast = async (method: string) => {
     if (!lastOrder) return;
-    const { ok } = await staffPost({ action: "posPay", orderId: lastOrder.id, method, idempotencyKey: `pospay-${lastOrder.id}` }, "POS payment");
+    const { ok, queued } = await staffPost({ action: "posPay", orderId: lastOrder.id, method, idempotencyKey: `pospay-${lastOrder.id}` }, "POS payment");
+    // A queued (offline) payment is NOT a paid order yet — never announce
+    // it as paid until the server has confirmed it.
+    if (queued) { setMsg("Offline — payment queued and will sync when you reconnect. It is not confirmed yet."); return; }
     if (ok) { setMsg(`Order #${lastOrder.id} paid by ${method === "cash" ? "cash" : "card (simulated)"}. Receipt printed (simulated).`); setLastOrder(null); }
   };
 
@@ -117,7 +120,7 @@ export default function PosPage() {
             })}
           </div>
           <div className="flex justify-between items-baseline font-semibold border-t border-stone-100 mt-3 pt-3"><span>Items total <span className="block text-xs font-normal text-stone-400">Tax is added on the bill</span></span><span className="text-lg tabular-nums">{money(total)}</span></div>
-          <button disabled={!cart.length} onClick={place} className="w-full mt-3 min-h-12 rounded-xl bg-stone-900 text-white font-semibold transition duration-150 hover:bg-stone-800 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100">Send to kitchen</button>
+          <button disabled={!cart.length} onClick={place} className="w-full mt-3 min-h-12 rounded-xl bg-stone-900 text-white font-semibold transition duration-150 hover:bg-stone-800 active:bg-stone-700 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100">Send to kitchen</button>
           {lastOrder && (
             <div className="mt-4 border-t border-stone-100 pt-4 grid gap-2 animate-rise">
               <div className="flex justify-between"><span>Order #{lastOrder.id}</span><span className="font-semibold tabular-nums">{money(lastOrder.totalCents)}</span></div>

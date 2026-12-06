@@ -1,29 +1,40 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eq, and, inArray, gte, desc } from "drizzle-orm";
 import { ensureSeeded, getDb, tables as T } from "@/lib/db";
-import { J, now, sha, haversineM } from "@/lib/core";
+import { J, now, sha, haversineM, rewardCode, validTipPercent } from "@/lib/core";
+import { tooManyHits } from "@/lib/ratelimit";
 import { getRestaurant, menuFull, insertOrder, sessionBill, simpleLabel } from "@/lib/service";
 import { createPayment } from "@/lib/payments";
+
+// Domain errors from the service layer carry guest-safe messages; anything
+// else (DB constraint text etc.) is replaced with a generic message.
+function pubErr(e: unknown): string {
+  const m = e instanceof Error ? e.message : "";
+  return m && !/sqlite|unique constraint|sql/i.test(m) ? m : "Something went wrong — please try again";
+}
 
 async function resolveTable(token: string) {
   const db = getDb();
   const table = (await db.select().from(T.diningTables).where(eq(T.diningTables.qrToken, token)).limit(1))[0];
-  if (!table) return null;
+  if (!table || table.active !== 1) return null;
   // If this table is a non-primary member of a group, its session lives on the primary.
   let sessionTableId = table.id;
   if (table.groupId) {
     const g = (await db.select().from(T.tableGroups).where(eq(T.tableGroups.id, table.groupId)).limit(1))[0];
     if (g) sessionTableId = g.primaryTableId;
   }
-  let session: typeof T.tableSessions.$inferSelect | null = (await db.select().from(T.tableSessions)
+  // Sessions expire: an expired session no longer opens ordering (the scope
+  // rule is "open AND unexpired"), though staff can still see and close it.
+  const live = (s: typeof T.tableSessions.$inferSelect | null | undefined) => (s && s.expiresAt > now() ? s : null);
+  let session = live((await db.select().from(T.tableSessions)
     .where(and(eq(T.tableSessions.tableId, sessionTableId), inArray(T.tableSessions.status, ["open", "paid"])))
-    .orderBy(desc(T.tableSessions.id)).limit(1))[0] ?? null;
+    .orderBy(desc(T.tableSessions.id)).limit(1))[0]);
   if (!session) {
     // A party that was moved keeps its phones working: their open page still
     // uses the old table's link, so follow the session's previous tables.
     const open = await db.select().from(T.tableSessions)
       .where(inArray(T.tableSessions.status, ["open", "paid"])).orderBy(desc(T.tableSessions.id));
-    session = open.find((x) => J<number[]>(x.prevTableIds, []).includes(table.id)) ?? null;
+    session = live(open.find((x) => J<number[]>(x.prevTableIds, []).includes(table.id)));
     if (session) sessionTableId = session.tableId;
   }
   return { table, sessionTableId, session };
@@ -55,7 +66,16 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
   const detailed = [];
   for (const o of allOrders) {
     const items = await db.select().from(T.orderItems).where(eq(T.orderItems.orderId, o.id));
-    detailed.push({ ...o, flagsJson: undefined, items: items.map((i) => ({ ...i, modifiers: J(i.modifiersJson, []) })) });
+    // Whitelisted fields only: the raw order row carries other guests'
+    // deviceIds and internal ids, which no guest should receive.
+    detailed.push({
+      id: o.id, guestName: o.guestName, status: o.status, kind: o.kind, createdAt: o.createdAt,
+      subtotalCents: o.subtotalCents, taxCents: o.taxCents,
+      items: items.map((i) => ({
+        id: i.id, menuItemId: i.menuItemId, nameSnapshot: i.nameSnapshot, qty: i.qty,
+        priceSnapshotCents: i.priceSnapshotCents, status: i.status, modifiers: J(i.modifiersJson, []),
+      })),
+    });
   }
   const calls = await db.select().from(T.waiterCalls).where(and(eq(T.waiterCalls.sessionId, session.id), inArray(T.waiterCalls.status, ["open", "acknowledged"])));
   const bill = await sessionBill(session.id);
@@ -70,6 +90,15 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
 }
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
+  try {
+    return await postInner(req, params);
+  } catch (e) {
+    console.error("guest POST failed", e);
+    return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
+  }
+}
+
+async function postInner(req: NextRequest, params: Promise<{ token: string }>) {
   await ensureSeeded();
   const { token } = await params;
   const body = await req.json().catch(() => ({}));
@@ -86,6 +115,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
 
   if (action === "order") {
     if (!session) return NextResponse.json({ error: "No open session" }, { status: 403 });
+    if (!Array.isArray(body.items) || body.items.length === 0 || body.items.length > 50) {
+      return NextResponse.json({ error: "That order looks wrong — please rebuild it and try again" }, { status: 400 });
+    }
+    // Flood brake per session (the per-device pending rule alone is keyed to
+    // a guest-chosen deviceId, which can be rotated).
+    if (tooManyHits(`ordersub:${session.id}`, 40, 10 * 60 * 1000)) {
+      return NextResponse.json({ error: "This table is ordering very fast — give it a moment" }, { status: 429 });
+    }
     const deviceId = String(body.deviceId ?? "");
     const blocked = await db.select().from(T.blockedDevices).where(and(eq(T.blockedDevices.sessionId, session.id), eq(T.blockedDevices.deviceId, deviceId))).limit(1);
     if (blocked.length) return NextResponse.json({ error: "This phone has been blocked from ordering at this table. Please see staff." }, { status: 403 });
@@ -117,7 +154,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
       });
       return NextResponse.json({ order: { id: order.id, status: order.status } });
     } catch (e) {
-      return NextResponse.json({ error: e instanceof Error ? e.message : "Order failed" }, { status: 400 });
+      return NextResponse.json({ error: pubErr(e) }, { status: 400 });
     }
   }
 
@@ -137,20 +174,28 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
   if (action === "makeShares") {
     if (!session) return NextResponse.json({ error: "No open session" }, { status: 403 });
     if (!J<{ allowed: boolean }>(r.splitJson, { allowed: true }).allowed) return NextResponse.json({ error: "Split bill is turned off at this restaurant" }, { status: 403 });
+    const tipPct = validTipPercent(body.tipPercent);
+    if (tipPct === null) return NextResponse.json({ error: "Tip must be between 0% and 100%" }, { status: 400 });
     const bill = await sessionBill(session.id);
-    const tipCents = Math.round((bill.subtotalCents * (Number(body.tipPercent ?? 0))) / 100);
+    const tipCents = Math.round((bill.subtotalCents * tipPct) / 100);
     const totalDue = bill.dueCents + tipCents;
-    const names: string[] = Array.isArray(body.names) && body.names.length ? body.names : Object.keys(bill.perGuest);
+    const rawNames: unknown[] = Array.isArray(body.names) && body.names.length ? body.names : Object.keys(bill.perGuest);
+    const names: string[] = rawNames.slice(0, 20).map((n) => String(n).slice(0, 40)).filter(Boolean);
     if (!names.length) return NextResponse.json({ error: "Nothing to split yet" }, { status: 400 });
     const openExisting = bill.shares.filter((s) => s.status === "open");
     if (openExisting.length) return NextResponse.json({ shares: bill.shares });
     const per = Math.floor(totalDue / names.length);
+    const perTip = Math.floor(tipCents / names.length);
     const shares = [];
     for (let i = 0; i < names.length; i++) {
-      const amount = i === names.length - 1 ? totalDue - per * (names.length - 1) : per;
+      const last = i === names.length - 1;
+      // Both the amount and the tip give their rounding remainder to the
+      // last share, so the shares always sum exactly to the bill + tip.
+      const amount = last ? totalDue - per * (names.length - 1) : per;
+      const shareTip = last ? tipCents - perTip * (names.length - 1) : perTip;
       const [sh] = await db.insert(T.paymentShares).values({
         sessionId: session.id, label: names[i], amountCents: amount,
-        tipCents: Math.round(tipCents / names.length), status: "open", createdAt: now(),
+        tipCents: shareTip, status: "open", createdAt: now(),
       }).returning();
       shares.push(sh);
     }
@@ -171,7 +216,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
       if (share.status !== "open") return NextResponse.json({ error: "That share is already settled" }, { status: 400 });
       amount = share.amountCents; tip = share.tipCents; shareId = share.id;
     } else {
-      tip = Math.round((bill.subtotalCents * (Number(body.tipPercent ?? 0))) / 100);
+      const tipPct = validTipPercent(body.tipPercent);
+      if (tipPct === null) return NextResponse.json({ error: "Tip must be between 0% and 100%" }, { status: 400 });
+      tip = Math.round((bill.subtotalCents * tipPct) / 100);
       amount = bill.dueCents + tip;
     }
     if (amount <= 0) return NextResponse.json({ error: "Nothing due" }, { status: 400 });
@@ -205,30 +252,55 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
   }
 
   if (action === "optin") {
-    // Post-payment retention opt-in. Consent must be an explicit separate tick.
+    // Post-payment retention opt-in. Consent must be an explicit separate
+    // tick, the session must actually have been paid, one guest record per
+    // contact per restaurant, one outstanding reward per guest, and points
+    // are credited at most once per session — otherwise a photographed QR
+    // becomes a free-appetizer farm.
     if (body.consent !== true) return NextResponse.json({ error: "Consent is required to join" }, { status: 400 });
+    if (!session) return NextResponse.json({ error: "No open session" }, { status: 403 });
     const name = String(body.firstName ?? "").slice(0, 40);
     const contact = String(body.contact ?? "").slice(0, 80);
     if (!name || !contact) return NextResponse.json({ error: "Name and a phone or email are required" }, { status: 400 });
+    const bm = body.birthdayMonth ? Number(body.birthdayMonth) : null;
+    const bd = body.birthdayDay ? Number(body.birthdayDay) : null;
+    if ((bm !== null && (!Number.isInteger(bm) || bm < 1 || bm > 12)) || (bd !== null && (!Number.isInteger(bd) || bd < 1 || bd > 31))) {
+      return NextResponse.json({ error: "That birthday doesn't look right" }, { status: 400 });
+    }
+    const paidRows = await db.select().from(T.payments)
+      .where(and(eq(T.payments.sessionId, session.id), eq(T.payments.status, "succeeded"))).limit(1);
+    if (session.status !== "paid" && !paidRows.length) {
+      return NextResponse.json({ error: "Rewards are offered once the bill is paid" }, { status: 400 });
+    }
     const isEmail = contact.includes("@");
-    const [g] = await db.insert(T.retentionGuests).values({
-      restaurantId: r.id, firstName: name, phone: isEmail ? null : contact, email: isEmail ? contact : null,
-      birthdayMonth: body.birthdayMonth ? Number(body.birthdayMonth) : null,
-      birthdayDay: body.birthdayDay ? Number(body.birthdayDay) : null,
-      consentAt: now(), pointsBalance: 0, createdAt: now(),
-    }).returning();
-    const code = `EO-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+    const existingGuests = await db.select().from(T.retentionGuests).where(eq(T.retentionGuests.restaurantId, r.id));
+    let g = existingGuests.find((x) => (isEmail ? x.email : x.phone) === contact);
+    if (!g) {
+      [g] = await db.insert(T.retentionGuests).values({
+        restaurantId: r.id, firstName: name, phone: isEmail ? null : contact, email: isEmail ? contact : null,
+        birthdayMonth: bm, birthdayDay: bd,
+        consentAt: now(), pointsBalance: 0, createdAt: now(),
+      }).returning();
+    }
+    const outstanding = await db.select().from(T.rewards)
+      .where(and(eq(T.rewards.guestId, g.id), eq(T.rewards.status, "issued"))).limit(1);
+    if (outstanding.length) {
+      return NextResponse.json({ error: "This contact already has a reward waiting for its next visit" }, { status: 409 });
+    }
+    const code = rewardCode();
     await db.insert(T.rewards).values({
       guestId: g.id, codeHash: sha(`reward:${code}`), offerText: "Free appetizer on your next visit",
       status: "issued", issuedAt: now(), expiresAt: now() + 14 * 24 * 3600 * 1000,
     });
     let earned = 0;
-    if (session) {
+    const earnKey = `earn:session:${session.id}`;
+    const alreadyCredited = await db.select().from(T.pointLedger).where(eq(T.pointLedger.reason, earnKey)).limit(1);
+    if (!alreadyCredited.length) {
       const bill = await sessionBill(session.id);
       earned = Math.floor(bill.paidCents / 100);
       if (earned > 0) {
-        await db.insert(T.pointLedger).values({ guestId: g.id, delta: earned, reason: "earn", createdAt: now() });
-        await db.update(T.retentionGuests).set({ pointsBalance: earned }).where(eq(T.retentionGuests.id, g.id));
+        await db.insert(T.pointLedger).values({ guestId: g.id, delta: earned, reason: earnKey, createdAt: now() });
+        await db.update(T.retentionGuests).set({ pointsBalance: g.pointsBalance + earned }).where(eq(T.retentionGuests.id, g.id));
       }
     }
     return NextResponse.json({ rewardCode: code, offerText: "Free appetizer on your next visit", expiresInDays: 14, pointsEarned: earned });

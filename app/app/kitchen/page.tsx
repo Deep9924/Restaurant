@@ -68,7 +68,7 @@ export default function KitchenPage() {
                     {i.allergenNote && <span className="flex items-center gap-1.5 text-sm text-red-300 font-semibold mt-0.5"><IconAlert className="w-4 h-4" />Allergy: {i.allergenNote}</span>}
                     {i.movedFlag && <span className="block text-sm text-sky-300 mt-0.5">{i.movedFlag}</span>}
                   </span>
-                  {i.status === "queued" && <button onClick={() => bump(i.id)} className="min-h-11 px-4 bg-emerald-600 text-white rounded-xl text-sm font-semibold shrink-0 transition duration-150 hover:bg-emerald-500 active:scale-[0.97]">Done</button>}
+                  {i.status === "queued" && <button onClick={() => bump(i.id)} className="min-h-11 px-4 bg-emerald-600 text-white rounded-xl text-sm font-semibold shrink-0 transition duration-150 hover:bg-emerald-500 active:bg-emerald-700 active:scale-[0.97]">Done</button>}
                   {i.status === "done" && <span className="inline-flex items-center gap-1 text-xs text-stone-500 shrink-0 mt-1.5"><IconCheck className="w-3.5 h-3.5" />done</span>}
                 </li>
               ))}

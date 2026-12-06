@@ -1,6 +1,21 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* Hover only where hover actually exists (carried over from the user's
+   other apps): without this, Android Chrome sticks :hover styles after a
+   tap. BLOCK form — the parenthesized form silently emits zero utilities
+   in Tailwind v4. */
+@custom-variant hover {
+  @media (hover: hover) and (pointer: fine) {
+    @slot;
+  }
+}
+
+/* Brand-coloured buttons take their colour from an inline style (each
+   restaurant's own colour), so their pressed state is a brightness shift
+   rather than an active:bg-* utility. */
+.btn-brand:active { filter: brightness(0.86); }
+
 @theme {
   --color-brand: #b3401e;
   --color-brand-deep: #8f3215;

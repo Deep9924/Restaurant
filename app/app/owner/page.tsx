@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { money, btnDark, btnOutline, btnSmDark, btnSmOutline, cardCls, inputCls, sectionTitleCls, IconCheck, SkeletonRows, ConfirmDialog, notifySuccess } from "@/app/_ui";
+import { money, dollarsToCents, usePoll, btnDark, btnOutline, btnSmDark, btnSmOutline, cardCls, inputCls, sectionTitleCls, IconCheck, SkeletonRows, ConfirmDialog, notifySuccess } from "@/app/_ui";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -56,6 +56,9 @@ export default function OwnerPage() {
     if (data) { setState(data); setAuthed(true); }
   }, []);
   useEffect(() => { load(); }, [load]);
+  // The owner screen used to go stale until the owner's own next action —
+  // sales and orders changed by staff/guests now refresh on a slow poll.
+  usePoll(() => { if (authed) load(); }, 15000);
 
   const act = async (body: Record<string, unknown>) => {
     const res = await fetch("/api/owner", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -178,7 +181,7 @@ function MenuTab({ state, act, ask }: { state: OwnerState; act: (b: Record<strin
   const [newCat, setNewCat] = useState("");
   const [modForm, setModForm] = useState({ itemId: "", name: "", options: "" });
   const submitItem = async () => {
-    await act({ action: "saveItem", item: { name: form.name, description: form.description, priceCents: Math.round(parseFloat(form.price || "0") * 100), categoryId: Number(form.categoryId), stationId: Number(form.stationId), photoUrl: form.photoUrl, isAlcohol: form.isAlcohol, allergens: [], tags: [] } });
+    await act({ action: "saveItem", item: { name: form.name, description: form.description, priceCents: dollarsToCents(form.price || "0"), categoryId: Number(form.categoryId), stationId: Number(form.stationId), photoUrl: form.photoUrl, isAlcohol: form.isAlcohol, allergens: [], tags: [] } });
     setForm({ name: "", description: "", price: "", categoryId: "", stationId: "", photoUrl: "", isAlcohol: false });
   };
   return (
@@ -304,7 +307,7 @@ function SettingsTab({ state, act, setMsg }: { state: OwnerState; act: (b: Recor
       action: "saveSettings", ...f,
       gstBps: Number(f.gstBps), pstBps: Number(f.pstBps), liquorBps: Number(f.liquorBps), perimeterRadiusM: Number(f.perimeterRadiusM),
       delivery: {
-        providers: { drive: { on: d.driveOn, feeCents: Math.round(parseFloat(d.driveFee || "8.50") * 100) }, uber: { on: d.uberOn }, skip: { on: d.skipOn, feeCents: Math.round(parseFloat(d.skipFee || "7.95") * 100) } },
+        providers: { drive: { on: d.driveOn, feeCents: dollarsToCents(d.driveFee || "8.50") }, uber: { on: d.uberOn }, skip: { on: d.skipOn, feeCents: dollarsToCents(d.skipFee || "7.95") } },
         routingMode: d.routingMode, feePayer: d.feePayer, radiusKm: Number(d.radiusKm), prepPaddingMin: Number(d.prepPaddingMin),
       },
       split: { allowed: splitAllowed },
@@ -354,9 +357,9 @@ function SettingsTab({ state, act, setMsg }: { state: OwnerState; act: (b: Recor
         <h2 className="font-display text-lg mb-3">Delivery (website orders)</h2>
         <p className="text-xs text-stone-400 mb-2">Courier quotes are simulated in this phase — no live DoorDash, Uber or Skip account is connected.</p>
         <div className="grid gap-2.5">
-          <div className="flex flex-wrap items-center gap-2.5"><Switch checked={d.driveOn} onCheckedChange={(v) => setD({ ...d, driveOn: v })} aria-label="DoorDash Drive on or off" /><span>DoorDash Drive — flat fee $</span><input value={d.driveFee} onChange={(e) => setD({ ...d, driveFee: e.target.value })} className="border border-stone-300 rounded-lg px-2 py-1.5 w-20" /><span>per delivery</span></div>
+          <div className="flex flex-wrap items-center gap-2.5"><Switch checked={d.driveOn} onCheckedChange={(v) => setD({ ...d, driveOn: v })} aria-label="DoorDash Drive on or off" /><span>DoorDash Drive — flat fee $</span><input value={d.driveFee} onChange={(e) => setD({ ...d, driveFee: e.target.value })} className="border border-stone-300 rounded-lg px-2 py-1.5 w-20 text-base" /><span>per delivery</span></div>
           <div className="flex flex-wrap items-center gap-2.5"><Switch checked={d.uberOn} onCheckedChange={(v) => setD({ ...d, uberOn: v })} aria-label="Uber Direct on or off" /><span>Uber Direct — priced by distance</span></div>
-          <div className="flex flex-wrap items-center gap-2.5"><Switch checked={d.skipOn} onCheckedChange={(v) => setD({ ...d, skipOn: v })} aria-label="SkipGo on or off" /><span>SkipGo — flat fee $</span><input value={d.skipFee} onChange={(e) => setD({ ...d, skipFee: e.target.value })} className="border border-stone-300 rounded-lg px-2 py-1.5 w-20" /><span>per delivery</span></div>
+          <div className="flex flex-wrap items-center gap-2.5"><Switch checked={d.skipOn} onCheckedChange={(v) => setD({ ...d, skipOn: v })} aria-label="SkipGo on or off" /><span>SkipGo — flat fee $</span><input value={d.skipFee} onChange={(e) => setD({ ...d, skipFee: e.target.value })} className="border border-stone-300 rounded-lg px-2 py-1.5 w-20 text-base" /><span>per delivery</span></div>
           <div className="grid grid-cols-3 gap-2 mt-1">
             <label>Choose courier by
               <Select value={d.routingMode} onValueChange={(v) => setD({ ...d, routingMode: v })}>

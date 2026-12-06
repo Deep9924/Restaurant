@@ -55,7 +55,7 @@ export default function StaffPage() {
       const fresh = state.floor.find((f) => f.primaryTableId === selected.primaryTableId);
       if (fresh) setSelected(fresh);
     }
-  }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [state]);
 
   if (!staff) return <PinLogin title="Staff tablet" onDone={(s) => { setStaff(s); load(); }} />;
   if (!state) return <main className="min-h-screen bg-stone-50 p-4" aria-label="Loading"><div className="max-w-5xl mx-auto"><SkeletonRows rows={4} /></div></main>;
@@ -130,7 +130,7 @@ export default function StaffPage() {
                       </div>
                     )}
                     <div className="flex flex-wrap gap-2 mt-3">
-                      <button onClick={async () => { const { ok, queued } = await act({ action: "approveOrder", orderId: o.id }, "Approve order"); if (ok && !queued) notifySuccess("Order approved — sent to the kitchen.", "order-approved"); }} className={`${btnSm} bg-emerald-700 text-white hover:bg-emerald-800 px-4`}>Approve</button>
+                      <button onClick={async () => { const { ok, queued } = await act({ action: "approveOrder", orderId: o.id }, "Approve order"); if (ok && !queued) notifySuccess("Order approved — sent to the kitchen.", "order-approved"); }} className={`${btnSm} bg-emerald-700 text-white hover:bg-emerald-800 active:bg-emerald-900 px-4`}>Approve</button>
                       <button onClick={() => act({ action: "rejectOrder", orderId: o.id }, "Reject order")} className={btnSmOutline}>Reject</button>
                       {o.deviceId && o.sessionId && <button onClick={() => setBlockTarget({ sessionId: o.sessionId!, deviceId: o.deviceId! })} className={btnSmGhost}>Block this phone</button>}
                     </div>

@@ -6,7 +6,7 @@ interface Item { id: number; name: string; description: string; priceCents: numb
 interface Cat { id: number; name: string; items: Item[] }
 interface Quote { provider: string; label: string; feeCents: number; etaMin: number; available: boolean }
 
-export default function WebOrder() {
+export default function WebOrderPage() {
   const [menu, setMenu] = useState<Cat[]>([]);
   const [restaurant, setRestaurant] = useState<{ name: string; primaryColor: string; coverUrl: string; tagline: string } | null>(null);
   const [cart, setCart] = useState<{ itemId: number; qty: number }[]>([]);
@@ -14,7 +14,7 @@ export default function WebOrder() {
   const [address, setAddress] = useState("");
   const [name, setName] = useState("");
   const [quote, setQuote] = useState<{ distanceKm: number; quotes: Quote[]; chosen: Quote | null } | null>(null);
-  const [placed, setPlaced] = useState<{ id: number; status: string; totalCents: number; delivery?: Record<string, unknown> } | null>(null);
+  const [placed, setPlaced] = useState<{ id: number; status: string; totalCents: number; delivery?: Record<string, unknown>; accessKey?: string } | null>(null);
   const [status, setStatus] = useState<string>("");
   const [msg, setMsg] = useState("");
 
@@ -28,7 +28,7 @@ export default function WebOrder() {
   useEffect(() => {
     if (!placed) return;
     const id = setInterval(async () => {
-      const res = await fetch(`/api/web?orderId=${placed.id}`);
+      const res = await fetch(`/api/web?orderId=${placed.id}&key=${encodeURIComponent(placed.accessKey ?? "")}`);
       const data = await res.json().catch(() => null);
       if (data?.order) {
         const d = data.order.delivery as { courierStatus?: string; trackingToken?: string };
@@ -105,7 +105,7 @@ export default function WebOrder() {
                           <div className="flex justify-between items-baseline gap-2"><span className="font-semibold text-[15px] leading-snug">{i.name}</span><span className="font-semibold tabular-nums shrink-0">{money(i.priceCents)}</span></div>
                           <p className="text-sm text-stone-500 leading-snug line-clamp-2 mt-0.5">{i.description}</p>
                           <button disabled={soldOut} onClick={() => setCart((prev) => { const ex = prev.find((l) => l.itemId === i.id); return ex ? prev.map((l) => l.itemId === i.id ? { ...l, qty: l.qty + 1 } : l) : [...prev, { itemId: i.id, qty: 1 }]; })}
-                            className="mt-auto self-start min-h-10 px-4 rounded-lg text-white text-sm font-medium transition duration-150 active:scale-[0.97] disabled:opacity-40 disabled:active:scale-100" style={{ background: brand }}>
+                            className="btn-brand mt-auto self-start min-h-10 px-4 rounded-lg text-white text-sm font-medium transition duration-150 active:scale-[0.97] disabled:opacity-40 disabled:active:scale-100" style={{ background: brand }}>
                             {soldOut ? "Sold out" : inCart > 0 ? `Add · ${inCart} in order` : "Add"}
                           </button>
                         </div>
@@ -154,7 +154,7 @@ export default function WebOrder() {
               </div>
             )}
             <button disabled={!cart.length || (mode === "delivery" && !quote?.chosen)} onClick={place}
-              className="w-full mt-4 min-h-12 rounded-xl text-white font-semibold transition duration-150 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100" style={{ background: brand }}>
+              className="btn-brand w-full mt-4 min-h-12 rounded-xl text-white font-semibold transition duration-150 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100" style={{ background: brand }}>
               Place order · {money(subtotal)} + tax{mode === "delivery" && quote?.chosen ? ` + ${money(quote.chosen.feeCents)} delivery` : ""}
             </button>
             <p className="text-xs text-stone-400 mt-2.5">Payment is simulated in this phase. The kitchen confirms every order before it is made.</p>

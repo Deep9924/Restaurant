@@ -33,12 +33,20 @@ export async function sessionBill(sessionId: number) {
   let subtotal = 0, tax = 0;
   const perGuest: Record<string, { subtotalCents: number; taxCents: number }> = {};
   const detailed: BillOrder[] = [];
+  // One batched items query for the whole bill (was one query per order).
+  const allItems = orders.length
+    ? await db.select().from(T.orderItems).where(inArray(T.orderItems.orderId, orders.map((o) => o.id)))
+    : [];
+  const itemsByOrder = new Map<number, typeof allItems>();
+  for (const it of allItems) {
+    const arr = itemsByOrder.get(it.orderId) ?? [];
+    arr.push(it); itemsByOrder.set(it.orderId, arr);
+  }
   for (const o of orders) {
     subtotal += o.subtotalCents; tax += o.taxCents;
     const g = perGuest[o.guestName] ?? { subtotalCents: 0, taxCents: 0 };
     g.subtotalCents += o.subtotalCents; g.taxCents += o.taxCents; perGuest[o.guestName] = g;
-    const items = await db.select().from(T.orderItems).where(eq(T.orderItems.orderId, o.id));
-    detailed.push({ id: o.id, guestName: o.guestName, status: o.status, kind: o.kind, subtotalCents: o.subtotalCents, taxCents: o.taxCents, createdAt: o.createdAt, items });
+    detailed.push({ id: o.id, guestName: o.guestName, status: o.status, kind: o.kind, subtotalCents: o.subtotalCents, taxCents: o.taxCents, createdAt: o.createdAt, items: itemsByOrder.get(o.id) ?? [] });
   }
   const pays = await db.select().from(T.payments)
     .where(and(eq(T.payments.sessionId, sessionId), eq(T.payments.status, "succeeded")));
@@ -70,7 +78,13 @@ export async function menuFull(restaurantId: number) {
 }
 
 export interface CartLine { itemId: number; qty: number; modifierIds: number[]; instructions?: string; allergenNote?: string }
-export async function priceCart(restaurantId: number, lines: CartLine[]) {
+// Prices a cart entirely from the database. Every modifier must belong to a
+// group of the item it is attached to (a crafted cart cannot borrow another
+// item's cheaper modifiers), duplicate picks are counted once, per-group
+// max picks are enforced, and — for untrusted callers — required groups must
+// be satisfied. Staff-built POS orders pass enforceRequired=false: the POS
+// has no modifier picker and staff are the approver at the counter.
+export async function priceCart(restaurantId: number, lines: CartLine[], enforceRequired = true) {
   const db = getDb();
   const priced: { item: typeof T.menuItems.$inferSelect; qty: number; unitCents: number; mods: { name: string; priceDeltaCents: number }[]; instructions: string; allergenNote: string }[] = [];
   for (const line of lines) {
@@ -78,9 +92,28 @@ export async function priceCart(restaurantId: number, lines: CartLine[]) {
     if (!item || item.active !== 1) throw new Error("An item is no longer available");
     if (item.is86ed === 1) throw new Error(`${item.name} just sold out — remove it and resubmit`);
     let unit = item.priceCents; const mods: { name: string; priceDeltaCents: number }[] = [];
-    if (line.modifierIds?.length) {
-      const rows = await db.select().from(T.modifiers).where(inArray(T.modifiers.id, line.modifierIds));
-      for (const m of rows) { unit += m.priceDeltaCents; mods.push({ name: m.name, priceDeltaCents: m.priceDeltaCents }); }
+    const wanted = [...new Set((line.modifierIds ?? []).map(Number).filter((n) => Number.isFinite(n)))];
+    if (wanted.length || enforceRequired) {
+      const groups = await db.select().from(T.modifierGroups).where(eq(T.modifierGroups.itemId, item.id));
+      const picksByGroup = new Map<number, number>();
+      if (wanted.length) {
+        const rows = await db.select().from(T.modifiers).where(inArray(T.modifiers.id, wanted));
+        const byId = new Map(rows.map((m) => [m.id, m]));
+        for (const id of wanted) {
+          const m = byId.get(id);
+          if (!m) throw new Error("A chosen option is no longer available");
+          const grp = groups.find((g) => g.id === m.groupId);
+          if (!grp) throw new Error("A chosen option doesn't belong to that item");
+          picksByGroup.set(grp.id, (picksByGroup.get(grp.id) ?? 0) + 1);
+          unit += m.priceDeltaCents; mods.push({ name: m.name, priceDeltaCents: m.priceDeltaCents });
+        }
+      }
+      for (const g of groups) {
+        const picks = picksByGroup.get(g.id) ?? 0;
+        if (g.maxPicks > 0 && picks > g.maxPicks) throw new Error(`Too many picks for "${g.name}"`);
+        const minRequired = Math.max(g.minPicks || 0, g.required === 1 ? 1 : 0);
+        if (enforceRequired && picks < minRequired) throw new Error(`"${g.name}" is required for ${item.name}`);
+      }
     }
     priced.push({ item, qty: Math.max(1, Math.min(20, line.qty || 1)), unitCents: unit, mods, instructions: line.instructions ?? "", allergenNote: line.allergenNote ?? "" });
   }
@@ -91,25 +124,34 @@ export async function insertOrder(args: {
   restaurant: typeof T.restaurants.$inferSelect; sessionId: number | null; kind: string; guestName: string;
   deviceId?: string | null; idempotencyKey: string; lines: CartLine[]; flags?: string[]; tableLabel?: string;
   deliveryFeeCents?: number; deliveryProvider?: string | null; deliveryJson?: string; placedByStaffId?: number | null;
-  autoApproveBy?: number | null;
+  autoApproveBy?: number | null; enforceRequired?: boolean;
 }) {
   const db = getDb();
   const existing = await db.select().from(T.orders).where(eq(T.orders.idempotencyKey, args.idempotencyKey)).limit(1);
   if (existing.length) return existing[0];
-  const priced = await priceCart(args.restaurant.id, args.lines);
+  const priced = await priceCart(args.restaurant.id, args.lines, args.enforceRequired ?? true);
   const taxLines = priced.map((p) => ({ amountCents: p.unitCents * p.qty, isAlcohol: p.item.isAlcohol === 1 }));
   const subtotal = taxLines.reduce((a, l) => a + l.amountCents, 0);
   const tax = calcTax(taxLines, args.restaurant.gstBps, args.restaurant.pstBps, args.restaurant.liquorBps);
-  const [order] = await db.insert(T.orders).values({
-    restaurantId: args.restaurant.id, sessionId: args.sessionId, kind: args.kind,
-    status: args.autoApproveBy ? "in_kitchen" : "pending",
-    idempotencyKey: args.idempotencyKey, guestName: args.guestName, deviceId: args.deviceId ?? null,
-    subtotalCents: subtotal, gstCents: tax.gstCents, pstCents: tax.pstCents, taxCents: tax.taxCents,
-    deliveryFeeCents: args.deliveryFeeCents ?? 0, deliveryProvider: args.deliveryProvider ?? null,
-    deliveryJson: args.deliveryJson ?? "{}", flagsJson: JSON.stringify(args.flags ?? []),
-    tableLabel: args.tableLabel ?? "", placedByStaffId: args.placedByStaffId ?? null,
-    createdAt: now(), approvedBy: args.autoApproveBy ?? null, approvedAt: args.autoApproveBy ? now() : null,
-  }).returning();
+  let order: typeof T.orders.$inferSelect;
+  try {
+    [order] = await db.insert(T.orders).values({
+      restaurantId: args.restaurant.id, sessionId: args.sessionId, kind: args.kind,
+      status: args.autoApproveBy ? "in_kitchen" : "pending",
+      idempotencyKey: args.idempotencyKey, guestName: args.guestName, deviceId: args.deviceId ?? null,
+      subtotalCents: subtotal, gstCents: tax.gstCents, pstCents: tax.pstCents, taxCents: tax.taxCents,
+      deliveryFeeCents: args.deliveryFeeCents ?? 0, deliveryProvider: args.deliveryProvider ?? null,
+      deliveryJson: args.deliveryJson ?? "{}", flagsJson: JSON.stringify(args.flags ?? []),
+      tableLabel: args.tableLabel ?? "", placedByStaffId: args.placedByStaffId ?? null,
+      createdAt: now(), approvedBy: args.autoApproveBy ?? null, approvedAt: args.autoApproveBy ? now() : null,
+    }).returning();
+  } catch (e) {
+    // Concurrent double-submit: the unique idempotency key lost the race.
+    // Return the order that won instead of surfacing a raw constraint error.
+    const again = await db.select().from(T.orders).where(eq(T.orders.idempotencyKey, args.idempotencyKey)).limit(1);
+    if (again.length) return again[0];
+    throw e;
+  }
   for (const p of priced) {
     await db.insert(T.orderItems).values({
       orderId: order.id, menuItemId: p.item.id, nameSnapshot: p.item.name,
@@ -133,4 +175,3 @@ export async function openSessionForTable(tableId: number) {
     .orderBy(desc(T.tableSessions.id)).limit(1);
   return rows[0] ?? null;
 }
-export { J };

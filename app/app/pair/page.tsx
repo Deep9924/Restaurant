@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { cardCls, btnDark, notifySuccess } from "@/app/_ui";
-export default function Pair() {
+export default function PairPage() {
   const [code, setCode] = useState(""); const [msg, setMsg] = useState("");
   const submit = async () => {
     const res = await fetch("/api/pair", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) });

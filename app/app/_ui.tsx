@@ -6,29 +6,40 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 
 export const money = (c: number) => `$${(c / 100).toFixed(2)}`;
 
-/* ---- Shared visual system: one button set, one input, one card ---- */
-export const btnDark = "inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-xl bg-stone-900 text-white text-sm font-medium transition duration-150 hover:bg-stone-800 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100";
-export const btnOutline = "inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-xl bg-white border border-stone-300 text-sm font-medium text-stone-800 transition duration-150 hover:border-stone-400 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100";
+// Parse a dollars string ("8.50", "12", "0.99") to integer cents without
+// float math — parseFloat(x)*100 is exactly where cents bugs breed.
+export function dollarsToCents(s: string): number {
+  const t = (s ?? "").trim();
+  if (!t) return 0;
+  const neg = t.startsWith("-");
+  const [d, c = ""] = t.replace("-", "").split(".");
+  const cents = (parseInt(d || "0", 10) || 0) * 100 + (parseInt((c + "00").slice(0, 2) || "0", 10) || 0);
+  return neg ? -cents : cents;
+}
+
+/* ---- Shared visual system: one button set, one input, one card.
+   Pressed states are per colour family (active:bg-*), not just scale —
+   the rule carried over from the user's other apps. ---- */
+export const btnDark = "inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-xl bg-stone-900 text-white text-sm font-medium transition duration-150 hover:bg-stone-800 active:bg-stone-700 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100";
+export const btnOutline = "inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-xl bg-white border border-stone-300 text-sm font-medium text-stone-800 transition duration-150 hover:border-stone-400 active:bg-stone-100 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100";
 export const btnSm = "inline-flex items-center justify-center gap-1.5 min-h-10 px-3 rounded-lg text-sm font-medium transition duration-150 active:scale-[0.97] disabled:opacity-40 disabled:active:scale-100";
-export const btnSmDark = `${btnSm} bg-stone-900 text-white hover:bg-stone-800`;
-export const btnSmOutline = `${btnSm} bg-white border border-stone-300 text-stone-800 hover:border-stone-400`;
-export const btnSmGhost = `${btnSm} text-stone-500 hover:text-stone-800 hover:bg-stone-100`;
+export const btnSmDark = `${btnSm} bg-stone-900 text-white hover:bg-stone-800 active:bg-stone-700`;
+export const btnSmOutline = `${btnSm} bg-white border border-stone-300 text-stone-800 hover:border-stone-400 active:bg-stone-100`;
+export const btnSmGhost = `${btnSm} text-stone-500 hover:text-stone-800 hover:bg-stone-100 active:bg-stone-200`;
 export const cardCls = "bg-white border border-stone-200 rounded-2xl shadow-[0_1px_2px_rgba(28,25,23,0.05)]";
 export const inputCls = "w-full min-h-11 border border-stone-300 rounded-xl px-3.5 py-2.5 bg-white text-base text-stone-900 placeholder:text-stone-400 outline-none transition duration-150 focus:border-stone-500 focus:ring-2 focus:ring-stone-900/10";
 export const labelCls = "block text-sm font-medium text-stone-700 mb-1.5";
 export const sectionTitleCls = "text-xs font-semibold uppercase tracking-[0.08em] text-stone-500";
 
 /* ---- Icons: Lucide, re-exported under the names the screens already use ---- */
-export { Check as IconCheck, Bell as IconBell, Clock as IconClock, TriangleAlert as IconAlert, X as IconX, WifiOff as IconWifiOff, ChevronRight as IconChevronRight, Receipt as IconReceipt } from "lucide-react";
+export { Check as IconCheck, Bell as IconBell, Clock as IconClock, TriangleAlert as IconAlert, ChevronRight as IconChevronRight } from "lucide-react";
 
 /* ---- Toasts (Sonner): calm wording, deduped by message so rapid repeats
    update the one toast instead of stacking ---- */
 export function notifySuccess(message: string, id?: string) { toast.success(message, { id: id ?? `ok:${message}` }); }
-export function notifyError(message: string, id?: string) { toast.error(message, { id: id ?? `err:${message}` }); }
-export function notifyInfo(message: string, id?: string) { toast(message, { id: id ?? `info:${message}` }); }
 
 /* ---- Shared confirm dialogs (shadcn Dialog) ---- */
-export const btnDanger = "inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-xl bg-red-700 text-white text-sm font-medium transition duration-150 hover:bg-red-800 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100";
+export const btnDanger = "inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-xl bg-red-700 text-white text-sm font-medium transition duration-150 hover:bg-red-800 active:bg-red-900 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100";
 
 export function ConfirmDialog({ open, title, description, confirmLabel = "Confirm", danger = false, onConfirm, onClose, children }: {
   open: boolean; title: string; description?: string; confirmLabel?: string; danger?: boolean;
@@ -88,10 +99,17 @@ export function SkeletonRows({ rows = 3, dark = false }: { rows?: number; dark?:
   );
 }
 
-export function usePoll(fn: () => void, ms: number) {
+export function usePoll(fn: () => void | Promise<unknown>, ms: number) {
   const ref = useRef(fn); ref.current = fn;
   useEffect(() => {
-    const id = setInterval(() => ref.current(), ms);
+    const id = setInterval(() => {
+      // A failed poll (network blip) must never surface as an unhandled
+      // rejection or kill the interval — the next tick retries.
+      try {
+        const r = ref.current();
+        if (r instanceof Promise) r.catch(() => { /* keep polling */ });
+      } catch { /* keep polling */ }
+    }, ms);
     return () => clearInterval(id);
   }, [ms]);
 }
@@ -99,7 +117,12 @@ export function usePoll(fn: () => void, ms: number) {
 export function deviceId(): string {
   if (typeof window === "undefined") return "";
   let d = localStorage.getItem("tt_device");
-  if (!d) { d = `dev-${Math.random().toString(36).slice(2, 10)}`; localStorage.setItem("tt_device", d); }
+  if (!d) {
+    d = typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? `dev-${crypto.randomUUID().slice(0, 12)}`
+      : `dev-${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem("tt_device", d);
+  }
   return d;
 }
 
@@ -147,7 +170,9 @@ export function OfflineBanner() {
     };
     window.addEventListener("online", flush);
     window.addEventListener("offline", update);
-    const id = setInterval(update, 3000);
+    // Also retry the flush on a timer: an entry that failed replay used to
+    // sit in the queue until the next offline→online transition.
+    const id = setInterval(() => { update(); flush(); }, 5000);
     return () => { window.removeEventListener("online", flush); window.removeEventListener("offline", update); clearInterval(id); };
   }, []);
   if (online && count === 0) return null;

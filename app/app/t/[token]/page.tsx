@@ -227,7 +227,7 @@ export default function GuestPage() {
               <div key={o.id} className={`${cardCls} p-4`}>
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="font-semibold">{o.guestName}</span>
-                  <span className="text-xs text-stone-400">{new Date(o.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
+                  <span className="text-xs text-stone-400">{new Date(o.createdAt).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" })}</span>
                 </div>
                 <div className="flex items-start mt-4 mb-1" aria-label={`Status: ${ORDER_STEPS[current]}`}>
                   {ORDER_STEPS.map((s, idx) => {
@@ -290,7 +290,7 @@ export default function GuestPage() {
             <div className="mx-auto w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mb-3"><Check className="w-7 h-7" /></div>
             <h2 className="font-display text-2xl mb-1">Thank you</h2>
             <p className="text-sm text-stone-500">Your bill is settled. A copy of your receipt can be emailed from the pay screen.</p>
-            {r.reviewUrl && <a href={r.reviewUrl} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center min-h-11 px-5 mt-4 rounded-xl text-white text-sm font-medium transition duration-150 active:scale-[0.98]" style={{ background: brand }}>Leave a review</a>}
+            {r.reviewUrl && <a href={r.reviewUrl} target="_blank" rel="noreferrer" className="btn-brand inline-flex items-center justify-center min-h-11 px-5 mt-4 rounded-xl text-white text-sm font-medium transition duration-150 active:scale-[0.98]" style={{ background: brand }}>Leave a review</a>}
           </div>
           <div className={`${cardCls} p-5 mt-4 text-left`}>
             <OptIn post={post} reward={reward} setReward={setReward} />
@@ -318,7 +318,7 @@ export default function GuestPage() {
               <div className="flex justify-between border-t border-white/15 mt-1.5 pt-2.5 text-sm">
                 <span className="text-stone-300">Total</span><span className="font-semibold tabular-nums">{money(cartTotal)}</span>
               </div>
-              <button disabled={!sessionOpen} onClick={submitOrder} className="w-full min-h-12 mt-3 rounded-xl font-semibold transition duration-150 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100" style={{ background: brand }}>
+              <button disabled={!sessionOpen} onClick={submitOrder} className="btn-brand w-full min-h-12 mt-3 rounded-xl font-semibold transition duration-150 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100" style={{ background: brand }}>
                 Send order · {money(cartTotal)}
               </button>
               {!sessionOpen && <p className="text-xs text-stone-400 text-center mt-2">Ordering opens when staff start your table.</p>}
@@ -355,7 +355,7 @@ function ItemSheet({ item, brand, onClose, onAdd }: { item: Item; brand: string;
       <SheetContent side="bottom" className="mx-auto max-h-[90dvh] w-full max-w-md gap-0 overflow-hidden rounded-t-3xl p-0">
         <SheetTitle className="sr-only">{item.name}</SheetTitle>
         <SheetDescription className="sr-only">{item.description}</SheetDescription>
-        <div className="overflow-y-auto">
+        <div className="flex-1 min-h-0 overflow-y-auto">
           <div className="relative">
             {item.photoUrl && <img src={item.photoUrl} alt={item.name} className="w-full h-56 object-cover" />}
             <span className="absolute top-3 left-1/2 -translate-x-1/2 w-10 h-1.5 rounded-full bg-white/70" aria-hidden="true" />
@@ -419,7 +419,7 @@ function ItemSheet({ item, brand, onClose, onAdd }: { item: Item; brand: string;
               key: `${item.id}-${Date.now()}`, itemId: item.id, name: item.name, unitCents: unit, qty,
               modifierIds: chosen.map((o) => o.id), modifierNames: chosen.map((o) => o.name),
               instructions: [...chips, notes.trim()].filter(Boolean).join("; "), allergenNote: allergen,
-            })} className="flex-1 min-h-12 rounded-xl text-white font-semibold transition duration-150 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100" style={{ background: brand }}>
+            })} className="btn-brand flex-1 min-h-12 rounded-xl text-white font-semibold transition duration-150 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100" style={{ background: brand }}>
               Add · {money(unit * qty)}
             </button>
           </div>
@@ -486,7 +486,7 @@ function BillView({ state, post, onPaid, reload }: { state: State; post: (b: Rec
             </div>
             {mode === "full" && (
               <div className="grid gap-2 mt-4">
-                <button onClick={() => pay({ tipPercent: tip, method: "card", cardToken: "ok" })} className="w-full min-h-12 rounded-xl text-white font-semibold transition duration-150 active:scale-[0.98]" style={{ background: state.restaurant.primaryColor }}>
+                <button onClick={() => pay({ tipPercent: tip, method: "card", cardToken: "ok" })} className="btn-brand w-full min-h-12 rounded-xl text-white font-semibold transition duration-150 active:scale-[0.98]" style={{ background: state.restaurant.primaryColor }}>
                   Pay {money(bill.dueCents + tipCents)} by card (simulated)
                 </button>
                 <button onClick={() => pay({ tipPercent: tip, method: "card", cardToken: "decline" })} className={`${btnOutline} w-full`}>Test a declined card</button>
@@ -499,7 +499,7 @@ function BillView({ state, post, onPaid, reload }: { state: State; post: (b: Rec
                 {bill.shares.map((s) => (
                   <div key={s.id} className="flex items-center justify-between gap-2 border border-stone-200 rounded-xl px-3.5 py-3 text-sm">
                     <span className="min-w-0"><span className="font-medium">{s.label}</span><span className="text-stone-500 tabular-nums"> · {money(s.amountCents)}</span></span>
-                    {s.status === "open" && <button onClick={() => pay({ shareId: s.id, method: "card", cardToken: "ok" })} className="min-h-10 px-4 rounded-lg text-white text-sm font-medium shrink-0 transition duration-150 active:scale-[0.97]" style={{ background: state.restaurant.primaryColor }}>Pay share</button>}
+                    {s.status === "open" && <button onClick={() => pay({ shareId: s.id, method: "card", cardToken: "ok" })} className="btn-brand min-h-10 px-4 rounded-lg text-white text-sm font-medium shrink-0 transition duration-150 active:scale-[0.97]" style={{ background: state.restaurant.primaryColor }}>Pay share</button>}
                     {s.status === "paid" && <span className="inline-flex items-center gap-1 text-emerald-700 font-medium bg-emerald-50 px-2.5 py-1 rounded-full text-xs shrink-0"><Check className="w-3.5 h-3.5" />Paid</span>}
                     {s.status === "written_off" && <span className="text-stone-500 bg-stone-100 px-2.5 py-1 rounded-full text-xs shrink-0">Written off</span>}
                   </div>

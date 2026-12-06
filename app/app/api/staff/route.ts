@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eq, and, inArray, desc, gte } from "drizzle-orm";
 import { ensureSeeded, getDb, tables as T } from "@/lib/db";
-import { J, now, pinHash } from "@/lib/core";
+import { J, now, pinMatches, token } from "@/lib/core";
+import { clientKey, isLocked, recordFailure, clearFailures } from "@/lib/ratelimit";
 import { currentStaff } from "@/lib/auth";
 import { getRestaurant, menuFull, insertOrder, sessionBill, simpleLabel, groupMembers, audit } from "@/lib/service";
 
@@ -36,6 +37,7 @@ export async function GET(req: NextRequest) {
       .orderBy(desc(T.tableSessions.id)).limit(1))[0] ?? null;
     const members = await groupMembers(sessTableId);
     let pendingCount = 0, openCallCount = 0, dueCents = 0, status = "empty";
+    let sessionShares: typeof T.paymentShares.$inferSelect[] = [];
     if (session) {
       const pend = await db.select().from(T.orders).where(and(eq(T.orders.sessionId, session.id), eq(T.orders.status, "pending")));
       pendingCount = pend.length;
@@ -43,6 +45,7 @@ export async function GET(req: NextRequest) {
       openCallCount = calls.length;
       const bill = await sessionBill(session.id);
       dueCents = bill.dueCents;
+      sessionShares = bill.shares;
       status = session.status === "paid" ? "paid" : pendingCount ? "waiting_approval" : dueCents > 0 ? "open_balance" : "ordering";
       if (openCallCount) status = "help";
     }
@@ -54,7 +57,7 @@ export async function GET(req: NextRequest) {
       sessionStatus: session?.status ?? null, pendingCount, openCallCount, dueCents,
       needsClearing: members.some((m) => m.needsClearing === 1),
       openedAt: session?.openedAt ?? null,
-      shares: session ? (await sessionBill(session.id)).shares : [],
+      shares: sessionShares,
     });
   }
   const pendingOrdersRaw = await db.select().from(T.orders).where(eq(T.orders.status, "pending")).orderBy(T.orders.id);
@@ -84,6 +87,21 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  try {
+    return await postInner(req);
+  } catch (e) {
+    console.error("staff POST failed", e);
+    return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
+  }
+}
+
+// Role matrix (scope §6): kitchen screens may only bump items; closing a
+// session, confirming cash, and moving money/tables around needs a manager
+// or the owner; write-offs additionally re-check a manager PIN (below).
+const MANAGER_ACTIONS = new Set(["closeSession", "confirmCash", "combine", "separate", "moveSession", "swapSessions", "blockDevice"]);
+const KITCHEN_ACTIONS = new Set(["bumpItem"]);
+
+async function postInner(req: NextRequest) {
   const g = await guard(); if (g.err) return g.err;
   const staff = g.staff!;
   const r = await getRestaurant();
@@ -92,6 +110,12 @@ export async function POST(req: NextRequest) {
   const action = String(body.action ?? "");
   const actor = `${staff.name} (${staff.role})`;
   const needManager = () => ["manager", "owner"].includes(staff.role);
+  if (staff.role === "kitchen" && !KITCHEN_ACTIONS.has(action)) {
+    return NextResponse.json({ error: "Kitchen screens can only mark items done" }, { status: 403 });
+  }
+  if (MANAGER_ACTIONS.has(action) && !needManager()) {
+    return NextResponse.json({ error: "Manager or owner only" }, { status: 403 });
+  }
 
   if (action === "openSession") {
     const tableId = Number(body.tableId);
@@ -152,6 +176,16 @@ export async function POST(req: NextRequest) {
     } else {
       await db.update(T.orders).set({ status: "rejected" }).where(eq(T.orders.id, orderId));
       await audit(r.id, actor, "order.reject", "order", orderId, String(body.reason ?? ""));
+      // Website orders are charged on submit (simulated). Rejecting one must
+      // not leave the guest charged for food that will never be made.
+      if (order.kind.startsWith("web-")) {
+        const pays = await db.select().from(T.payments)
+          .where(and(eq(T.payments.orderId, orderId), eq(T.payments.status, "succeeded")));
+        for (const p of pays) {
+          await db.update(T.payments).set({ status: "refunded" }).where(eq(T.payments.id, p.id));
+          await audit(r.id, actor, "payment.refund_auto", "payment", p.id, `web order ${orderId} rejected`);
+        }
+      }
     }
     return NextResponse.json({ ok: true });
   }
@@ -160,6 +194,13 @@ export async function POST(req: NextRequest) {
     const itemId = Number(body.itemId);
     const item = (await db.select().from(T.orderItems).where(eq(T.orderItems.id, itemId)).limit(1))[0];
     if (!item) return NextResponse.json({ error: "Item not found" }, { status: 404 });
+    if (item.status === "done") return NextResponse.json({ ok: true });
+    // Status guard: only items of an approved (in-kitchen) order can be
+    // bumped — a pending or rejected order must never reach the pass.
+    const parent = (await db.select().from(T.orders).where(eq(T.orders.id, item.orderId)).limit(1))[0];
+    if (!parent || parent.status !== "in_kitchen") {
+      return NextResponse.json({ error: "That order is not in the kitchen" }, { status: 400 });
+    }
     await db.update(T.orderItems).set({ status: "done" }).where(eq(T.orderItems.id, itemId));
     const remaining = await db.select().from(T.orderItems).where(and(eq(T.orderItems.orderId, item.orderId), eq(T.orderItems.status, "queued")));
     if (!remaining.length) {
@@ -177,6 +218,15 @@ export async function POST(req: NextRequest) {
 
   if (action === "serveOrder") {
     const orderId = Number(body.orderId);
+    const order = (await db.select().from(T.orders).where(eq(T.orders.id, orderId)).limit(1))[0];
+    if (!order) return NextResponse.json({ error: "Order not found" }, { status: 404 });
+    if (order.status === "served") return NextResponse.json({ ok: true });
+    // Status guard: only an approved, in-kitchen order can be served. This
+    // is what stops the staff-approval gate being routed around — a pending
+    // or rejected order can never become billable via serve.
+    if (order.status !== "in_kitchen") {
+      return NextResponse.json({ error: "Only an approved order in the kitchen can be served" }, { status: 400 });
+    }
     await db.update(T.orderItems).set({ status: "served" }).where(eq(T.orderItems.orderId, orderId));
     await db.update(T.orders).set({ status: "served" }).where(eq(T.orders.id, orderId));
     return NextResponse.json({ ok: true });
@@ -202,11 +252,15 @@ export async function POST(req: NextRequest) {
       }
       const order = await insertOrder({
         restaurant: r, sessionId, kind: body.tableId ? "dinein" : "pos",
-        guestName: String(body.guestName ?? "Counter"), idempotencyKey: String(body.idempotencyKey ?? `pos-${now()}-${Math.random()}`),
+        guestName: String(body.guestName ?? "Counter"), idempotencyKey: String(body.idempotencyKey ?? `pos-${token(9)}`),
         lines: body.items ?? [], tableLabel: label, placedByStaffId: staff.id, autoApproveBy: staff.id,
+        enforceRequired: false,
       });
       return NextResponse.json({ order: { id: order.id, status: order.status, totalCents: order.subtotalCents + order.taxCents } });
-    } catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : "Order failed" }, { status: 400 }); }
+    } catch (e) {
+      const m = e instanceof Error ? e.message : "";
+      return NextResponse.json({ error: m && !/sqlite|unique constraint|sql/i.test(m) ? m : "Order failed" }, { status: 400 });
+    }
   }
 
   if (action === "posPay") {
@@ -223,6 +277,7 @@ export async function POST(req: NextRequest) {
       idempotencyKey: idem, createdAt: now(),
     }).returning();
     await db.update(T.orders).set({ status: "completed" }).where(and(eq(T.orders.id, orderId), eq(T.orders.status, "served")));
+    await audit(r.id, actor, "payment.pos", "payment", p.id, `order ${orderId}`);
     return NextResponse.json({ payment: p });
   }
 
@@ -336,22 +391,34 @@ export async function POST(req: NextRequest) {
 
   if (action === "writeOffShare") {
     if (!needManager()) return NextResponse.json({ error: "Manager or owner only" }, { status: 403 });
-    const mgr = await db.select().from(T.staffUsers).where(eq(T.staffUsers.pinHash, pinHash(String(body.managerPin ?? "")))).limit(1);
-    if (!mgr.length || !["manager", "owner"].includes(mgr[0].role)) return NextResponse.json({ error: "Manager PIN not recognised" }, { status: 403 });
+    const mgrPin = String(body.managerPin ?? "");
+    const mgrRows = await db.select().from(T.staffUsers)
+      .where(and(eq(T.staffUsers.active, 1), inArray(T.staffUsers.role, ["manager", "owner"])));
+    const mgr = mgrRows.find((x) => pinMatches(x.pinHash, mgrPin));
+    if (!mgr) return NextResponse.json({ error: "Manager PIN not recognised" }, { status: 403 });
     const shareId = Number(body.shareId);
     await db.update(T.paymentShares).set({ status: "written_off" }).where(eq(T.paymentShares.id, shareId));
-    await audit(r.id, actor, "share.writeoff", "payment_share", shareId, `authorised by ${mgr[0].name}`);
+    await audit(r.id, actor, "share.writeoff", "payment_share", shareId, `authorised by ${mgr.name}`);
     return NextResponse.json({ ok: true });
   }
 
   if (action === "redeemReward") {
+    // Failed redemption attempts are throttled per staff member — reward
+    // codes are short enough that unlimited guessing would find one.
+    const redeemKey = `redeem:${staff.id}:${clientKey(req)}`;
+    if (isLocked(redeemKey)) return NextResponse.json({ error: "Too many code attempts — wait a few minutes" }, { status: 429 });
+    const fail = (msg: string, status: number) => {
+      recordFailure(redeemKey, 10, 15 * 60 * 1000, 5 * 60 * 1000);
+      return NextResponse.json({ error: msg }, { status });
+    };
     const { sha } = await import("@/lib/core");
     const hash = sha(`reward:${String(body.code ?? "").trim().toUpperCase()}`);
     const rows = await db.select().from(T.rewards).where(eq(T.rewards.codeHash, hash)).limit(1);
-    if (!rows.length) return NextResponse.json({ error: "Code not recognised" }, { status: 404 });
+    if (!rows.length) return fail("Code not recognised", 404);
     const rw = rows[0];
-    if (rw.status !== "issued") return NextResponse.json({ error: `That code is already ${rw.status}` }, { status: 400 });
-    if (rw.expiresAt < now()) { await db.update(T.rewards).set({ status: "expired" }).where(eq(T.rewards.id, rw.id)); return NextResponse.json({ error: "That code has expired" }, { status: 400 }); }
+    if (rw.status !== "issued") return fail(`That code is already ${rw.status}`, 400);
+    if (rw.expiresAt < now()) { await db.update(T.rewards).set({ status: "expired" }).where(eq(T.rewards.id, rw.id)); return fail("That code has expired", 400); }
+    clearFailures(redeemKey);
     await db.update(T.rewards).set({ status: "redeemed", redeemedSessionId: body.sessionId ? Number(body.sessionId) : null }).where(eq(T.rewards.id, rw.id));
     await audit(r.id, actor, "reward.redeem", "reward", rw.id, rw.offerText);
     return NextResponse.json({ ok: true, offerText: rw.offerText });
