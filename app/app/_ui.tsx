@@ -3,6 +3,56 @@ import { useEffect, useRef, useState } from "react";
 
 export const money = (c: number) => `$${(c / 100).toFixed(2)}`;
 
+/* ---- Shared visual system: one button set, one input, one card ---- */
+export const btnDark = "inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-xl bg-stone-900 text-white text-sm font-medium transition duration-150 hover:bg-stone-800 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100";
+export const btnOutline = "inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-xl bg-white border border-stone-300 text-sm font-medium text-stone-800 transition duration-150 hover:border-stone-400 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100";
+export const btnSm = "inline-flex items-center justify-center gap-1.5 min-h-10 px-3 rounded-lg text-sm font-medium transition duration-150 active:scale-[0.97] disabled:opacity-40 disabled:active:scale-100";
+export const btnSmDark = `${btnSm} bg-stone-900 text-white hover:bg-stone-800`;
+export const btnSmOutline = `${btnSm} bg-white border border-stone-300 text-stone-800 hover:border-stone-400`;
+export const btnSmGhost = `${btnSm} text-stone-500 hover:text-stone-800 hover:bg-stone-100`;
+export const cardCls = "bg-white border border-stone-200 rounded-2xl shadow-[0_1px_2px_rgba(28,25,23,0.05)]";
+export const inputCls = "w-full min-h-11 border border-stone-300 rounded-xl px-3.5 py-2.5 bg-white text-base text-stone-900 placeholder:text-stone-400 outline-none transition duration-150 focus:border-stone-500 focus:ring-2 focus:ring-stone-900/10";
+export const labelCls = "block text-sm font-medium text-stone-700 mb-1.5";
+export const sectionTitleCls = "text-xs font-semibold uppercase tracking-[0.08em] text-stone-500";
+
+/* ---- Icons (inline SVG, no emoji) ---- */
+const ic = "shrink-0";
+export function IconCheck({ className = "w-5 h-5" }: { className?: string }) {
+  return (<svg className={`${ic} ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>);
+}
+export function IconBell({ className = "w-5 h-5" }: { className?: string }) {
+  return (<svg className={`${ic} ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>);
+}
+export function IconClock({ className = "w-4 h-4" }: { className?: string }) {
+  return (<svg className={`${ic} ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg>);
+}
+export function IconAlert({ className = "w-4 h-4" }: { className?: string }) {
+  return (<svg className={`${ic} ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></svg>);
+}
+export function IconX({ className = "w-5 h-5" }: { className?: string }) {
+  return (<svg className={`${ic} ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>);
+}
+export function IconWifiOff({ className = "w-4 h-4" }: { className?: string }) {
+  return (<svg className={`${ic} ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h.01" /><path d="M8.5 16.4a5 5 0 0 1 7 0" /><path d="M2 8.82a15 15 0 0 1 4.17-2.65" /><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76" /><path d="M16.85 11.25a10 10 0 0 1 2.22 1.68" /><path d="M5 13a10 10 0 0 1 5.24-2.76" /><path d="m2 2 20 20" /></svg>);
+}
+export function IconChevronRight({ className = "w-5 h-5" }: { className?: string }) {
+  return (<svg className={`${ic} ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>);
+}
+export function IconReceipt({ className = "w-8 h-8" }: { className?: string }) {
+  return (<svg className={`${ic} ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" /><path d="M8 7h8" /><path d="M8 11h8" /><path d="M8 15h5" /></svg>);
+}
+
+/* ---- Loading skeletons ---- */
+export function SkeletonRows({ rows = 3, dark = false }: { rows?: number; dark?: boolean }) {
+  return (
+    <div className="grid gap-3" aria-hidden="true">
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className={`${dark ? "skeleton-dark" : "skeleton"} h-24 w-full`} />
+      ))}
+    </div>
+  );
+}
+
 export function usePoll(fn: () => void, ms: number) {
   const ref = useRef(fn); ref.current = fn;
   useEffect(() => {
@@ -66,8 +116,9 @@ export function OfflineBanner() {
   }, []);
   if (online && count === 0) return null;
   return (
-    <div className="sticky top-0 z-40 bg-amber-100 text-amber-900 text-sm px-4 py-2 border-b border-amber-200">
-      {online ? `Back online — ${count} queued change${count === 1 ? "" : "s"} syncing…` : `Offline — changes will sync when you reconnect${count ? ` (${count} queued)` : ""}`}
+    <div className="sticky top-0 z-40 bg-amber-100 text-amber-900 text-sm px-4 py-2.5 border-b border-amber-200 flex items-center gap-2">
+      <IconWifiOff className="w-4 h-4" />
+      <span>{online ? `Back online — ${count} queued change${count === 1 ? "" : "s"} syncing…` : `Offline — changes will sync when you reconnect${count ? ` (${count} queued)` : ""}`}</span>
     </div>
   );
 }
@@ -82,15 +133,16 @@ export function PinLogin({ title, onDone }: { title: string; onDone: (staff: { n
     onDone(data.staff);
   };
   return (
-    <div className="min-h-screen flex items-center justify-center bg-stone-100 p-4">
-      <div className="bg-white rounded-2xl shadow-sm border border-stone-200 p-6 w-full max-w-xs">
-        <h1 className="font-display text-xl mb-1">{title}</h1>
-        <p className="text-sm text-stone-500 mb-4">Enter your staff PIN.</p>
+    <div className="min-h-screen flex items-center justify-center bg-[#f3efe9] p-4">
+      <div className={`${cardCls} shadow-[0_8px_24px_rgba(28,25,23,0.08)] p-6 sm:p-8 w-full max-w-xs animate-rise`}>
+        <div className="w-10 h-10 rounded-xl bg-[#b3401e] text-white flex items-center justify-center font-display text-lg mb-4">E</div>
+        <h1 className="font-display text-2xl mb-1">{title}</h1>
+        <p className="text-sm text-stone-500 mb-5">Enter your staff PIN.</p>
         <input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && submit()}
-          className="w-full border border-stone-300 rounded-lg px-3 py-3 text-center text-2xl tracking-[0.5em]" placeholder="••••" autoFocus />
-        {err && <p className="text-sm text-red-700 mt-2">{err}</p>}
-        <button onClick={submit} className="w-full mt-4 bg-stone-900 text-white rounded-lg py-3 font-medium">Sign in</button>
+          className="w-full border border-stone-300 rounded-xl px-3 py-3.5 text-center text-2xl tracking-[0.5em] bg-white outline-none transition focus:border-stone-500 focus:ring-2 focus:ring-stone-900/10" placeholder="••••" autoFocus />
+        {err && <p className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mt-3">{err}</p>}
+        <button onClick={submit} className={`${btnDark} w-full mt-4 min-h-12 text-base`}>Sign in</button>
       </div>
     </div>
   );
@@ -103,5 +155,5 @@ export function elapsed(from: number) {
 }
 export function timerClass(from: number) {
   const min = (Date.now() - from) / 60000;
-  return min < 8 ? "bg-emerald-100 text-emerald-800" : min < 15 ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-800";
+  return min < 8 ? "bg-emerald-100 text-emerald-900" : min < 15 ? "bg-amber-100 text-amber-900" : "bg-red-100 text-red-900";
 }

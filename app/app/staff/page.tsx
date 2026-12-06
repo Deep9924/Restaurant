@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { money, usePoll, PinLogin, OfflineBanner, staffPost, elapsed } from "@/app/_ui";
+import { money, usePoll, PinLogin, OfflineBanner, staffPost, elapsed, btnSm, btnSmDark, btnSmOutline, btnSmGhost, btnOutline, cardCls, inputCls, sectionTitleCls, IconAlert, IconBell, SkeletonRows } from "@/app/_ui";
 
 interface FloorEntry {
   primaryTableId: number; label: string; section: string; status: string;
@@ -18,6 +18,9 @@ interface StaffState {
 
 const STATUS_TEXT: Record<string, string> = {
   empty: "Empty", ordering: "Ordering", waiting_approval: "Order waiting", open_balance: "Bill open", help: "Calling staff", paid: "Paid",
+};
+const STATUS_DOT: Record<string, string> = {
+  empty: "bg-stone-300", ordering: "bg-emerald-500", waiting_approval: "bg-amber-500", open_balance: "bg-stone-900", help: "bg-red-500", paid: "bg-emerald-500",
 };
 
 export default function StaffPage() {
@@ -47,7 +50,7 @@ export default function StaffPage() {
   }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!staff) return <PinLogin title="Staff tablet" onDone={(s) => { setStaff(s); load(); }} />;
-  if (!state) return <main className="p-6 text-stone-500">Loading…</main>;
+  if (!state) return <main className="min-h-screen bg-stone-50 p-4" aria-label="Loading"><div className="max-w-5xl mx-auto"><SkeletonRows rows={4} /></div></main>;
 
   const act = async (body: Record<string, unknown>, label: string) => {
     const { ok, data, queued } = await staffPost(body, label);
@@ -63,30 +66,30 @@ export default function StaffPage() {
   return (
     <main className="min-h-screen bg-stone-50">
       <OfflineBanner />
-      <header className="bg-white border-b border-stone-200 px-4 py-3 flex items-center gap-3">
-        <h1 className="font-display text-xl">Floor</h1>
-        <span className="text-sm text-stone-500">{staff.name} · {staff.role}</span>
-        <span className="ml-auto flex gap-2 text-sm">
-          <a href="/pos" className="px-3 py-1.5 border border-stone-300 rounded-lg bg-white">POS</a>
-          <a href="/kitchen" className="px-3 py-1.5 border border-stone-300 rounded-lg bg-white">Kitchen</a>
-          <button onClick={async () => { await fetch("/api/auth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "logout" }) }); setStaff(null); }} className="px-3 py-1.5 border border-stone-300 rounded-lg bg-white">Sign out</button>
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200 px-4 py-2.5 flex items-center gap-3">
+        <h1 className="font-display text-[22px]">Floor</h1>
+        <span className="text-sm text-stone-500">{staff.name} · <span className="capitalize">{staff.role}</span></span>
+        <span className="ml-auto flex gap-2">
+          <a href="/pos" className={btnSmOutline}>POS</a>
+          <a href="/kitchen" className={btnSmOutline}>Kitchen</a>
+          <button onClick={async () => { await fetch("/api/auth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "logout" }) }); setStaff(null); }} className={btnSmOutline}>Sign out</button>
         </span>
       </header>
-      {msg && <p className="mx-4 mt-3 text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-3 py-2">{msg}</p>}
+      {msg && <p className="mx-4 mt-3 text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-3.5 py-2.5 animate-rise">{msg}</p>}
 
       <div className="grid lg:grid-cols-[1fr_380px] gap-4 p-4 items-start">
         <div>
           {state.calls.length > 0 && (
-            <section className="mb-4 bg-white border border-stone-200 rounded-xl p-3">
-              <h2 className="font-medium mb-2">Waiter calls</h2>
+            <section className={`mb-4 ${cardCls} p-4`}>
+              <h2 className={`${sectionTitleCls} mb-3 flex items-center gap-2`}><IconBell className="w-4 h-4 text-red-600" />Waiter calls</h2>
               <div className="grid gap-2">
                 {state.calls.map((c) => (
-                  <div key={c.id} className="flex items-center gap-2 text-sm border border-stone-100 rounded-lg px-3 py-2">
-                    <span className="font-medium">{c.tableLabel}</span><span>{c.reason}</span>
-                    <span className="text-stone-400">{elapsed(c.createdAt)} ago</span>
+                  <div key={c.id} className="flex items-center gap-2.5 text-sm bg-red-50/70 border border-red-100 border-l-4 border-l-red-500 rounded-xl px-3.5 py-2.5">
+                    <span className="font-semibold">{c.tableLabel}</span><span>{c.reason}</span>
+                    <span className="text-stone-400 tabular-nums">{elapsed(c.createdAt)} ago</span>
                     <span className="ml-auto flex gap-1.5">
-                      {c.status === "open" && <button onClick={() => act({ action: "callAck", callId: c.id }, "Acknowledge call")} className="px-2.5 py-1 bg-stone-900 text-white rounded-md">On my way</button>}
-                      <button onClick={() => act({ action: "callClear", callId: c.id }, "Clear call")} className="px-2.5 py-1 border border-stone-300 rounded-md">Clear</button>
+                      {c.status === "open" && <button onClick={() => act({ action: "callAck", callId: c.id }, "Acknowledge call")} className={btnSmDark}>On my way</button>}
+                      <button onClick={() => act({ action: "callClear", callId: c.id }, "Clear call")} className={btnSmOutline}>Clear</button>
                     </span>
                   </div>
                 ))}
@@ -95,29 +98,33 @@ export default function StaffPage() {
           )}
 
           {state.pendingOrders.length > 0 && (
-            <section className="mb-4 bg-white border border-stone-200 rounded-xl p-3">
-              <h2 className="font-medium mb-2">Orders waiting for approval</h2>
-              <div className="grid gap-2">
+            <section className={`mb-4 ${cardCls} p-4`}>
+              <h2 className={`${sectionTitleCls} mb-3`}>Orders waiting for approval</h2>
+              <div className="grid gap-2.5">
                 {state.pendingOrders.map((o) => (
-                  <div key={o.id} className={`border rounded-lg px-3 py-2 text-sm ${o.flags.length ? "border-amber-300 bg-amber-50/50" : "border-stone-200"}`}>
+                  <div key={o.id} className={`border rounded-xl px-4 py-3 text-sm ${o.flags.length ? "border-amber-300 bg-amber-50/60" : "border-stone-200 bg-white"}`}>
                     <div className="flex gap-2 items-baseline">
-                      <span className="font-medium">{o.tableLabel || (o.kind === "web-delivery" ? "Delivery" : "Pickup")}</span>
-                      <span>{o.guestName}</span><span className="text-stone-400">{elapsed(o.createdAt)} ago</span>
-                      <span className="ml-auto font-medium">{money(o.subtotalCents + o.taxCents)}</span>
+                      <span className="font-display text-lg leading-none">{o.tableLabel || (o.kind === "web-delivery" ? "Delivery" : "Pickup")}</span>
+                      <span className="font-medium">{o.guestName}</span><span className="text-stone-400 tabular-nums">{elapsed(o.createdAt)} ago</span>
+                      <span className="ml-auto font-semibold tabular-nums">{money(o.subtotalCents + o.taxCents)}</span>
                     </div>
-                    <ul className="text-stone-600 mt-1">
+                    <ul className="text-stone-600 mt-2 grid gap-0.5">
                       {o.items.map((i) => (
                         <li key={i.id}>{i.qty} × {i.nameSnapshot}{i.modifiers.length ? ` (${i.modifiers.map((m) => m.name).join(", ")})` : ""}
                           {i.instructions && <span className="text-stone-500"> — “{i.instructions}”</span>}
-                          {i.allergenNote && <span className="text-red-700 font-medium"> — Allergy: {i.allergenNote}</span>}
+                          {i.allergenNote && <span className="text-red-700 font-semibold"> — Allergy: {i.allergenNote}</span>}
                         </li>
                       ))}
                     </ul>
-                    {o.flags.map((f) => <p key={f} className="text-amber-800 text-xs mt-1">Check: {f}</p>)}
-                    <div className="flex gap-1.5 mt-2">
-                      <button onClick={() => act({ action: "approveOrder", orderId: o.id }, "Approve order")} className="px-3 py-1.5 bg-emerald-700 text-white rounded-md">Approve</button>
-                      <button onClick={() => act({ action: "rejectOrder", orderId: o.id }, "Reject order")} className="px-3 py-1.5 border border-stone-300 rounded-md">Reject</button>
-                      {o.deviceId && o.sessionId && <button onClick={() => act({ action: "blockDevice", sessionId: o.sessionId, deviceId: o.deviceId }, "Block phone")} className="px-3 py-1.5 border border-stone-300 rounded-md text-stone-500">Block this phone</button>}
+                    {o.flags.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 mt-2.5">
+                        {o.flags.map((f) => <span key={f} className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-900 bg-amber-100 border border-amber-200 rounded-full px-2.5 py-1"><IconAlert className="w-3.5 h-3.5" />{f}</span>)}
+                      </div>
+                    )}
+                    <div className="flex flex-wrap gap-2 mt-3">
+                      <button onClick={() => act({ action: "approveOrder", orderId: o.id }, "Approve order")} className={`${btnSm} bg-emerald-700 text-white hover:bg-emerald-800 px-4`}>Approve</button>
+                      <button onClick={() => act({ action: "rejectOrder", orderId: o.id }, "Reject order")} className={btnSmOutline}>Reject</button>
+                      {o.deviceId && o.sessionId && <button onClick={() => act({ action: "blockDevice", sessionId: o.sessionId, deviceId: o.deviceId }, "Block phone")} className={btnSmGhost}>Block this phone</button>}
                     </div>
                   </div>
                 ))}
@@ -126,34 +133,40 @@ export default function StaffPage() {
           )}
 
           {combineSel.length >= 2 && (
-            <div className="mb-3 flex items-center gap-2 text-sm bg-white border border-stone-200 rounded-xl px-3 py-2">
-              <span>{combineSel.length} tables selected</span>
-              <button onClick={async () => { await act({ action: "combine", tableIds: combineSel }, "Combine tables"); setCombineSel([]); }} className="px-3 py-1.5 bg-stone-900 text-white rounded-md">Combine into one bill</button>
-              <button onClick={() => setCombineSel([])} className="px-3 py-1.5 border border-stone-300 rounded-md">Clear selection</button>
+            <div className={`mb-4 ${cardCls} flex flex-wrap items-center gap-2 text-sm px-4 py-3 animate-rise`}>
+              <span className="font-medium">{combineSel.length} tables selected</span>
+              <span className="ml-auto flex gap-2">
+                <button onClick={async () => { await act({ action: "combine", tableIds: combineSel }, "Combine tables"); setCombineSel([]); }} className={btnSmDark}>Combine into one bill</button>
+                <button onClick={() => setCombineSel([])} className={btnSmOutline}>Clear selection</button>
+              </span>
             </div>
           )}
 
           {sections.map((sec) => (
-            <section key={sec} className="mb-4">
-              <h2 className="text-sm font-medium text-stone-500 mb-2">{sec}</h2>
+            <section key={sec} className="mb-5">
+              <h2 className={`${sectionTitleCls} mb-2.5`}>{sec}</h2>
               <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
                 {state.floor.filter((f) => f.section === sec).map((f) => {
                   const inCombine = combineSel.includes(f.primaryTableId);
+                  const statusKey = f.needsClearing ? "" : f.status;
                   return (
                     <div key={f.primaryTableId}
-                      className={`bg-white border rounded-xl p-3 text-left shadow-sm ${selected?.primaryTableId === f.primaryTableId ? "border-stone-900" : "border-stone-200"} ${f.members.length > 1 ? "ring-1 ring-stone-300" : ""}`}>
-                      <button onClick={() => setSelected(f)} className="w-full text-left">
-                        <div className="flex justify-between items-baseline">
-                          <span className="font-display text-lg">{f.label}</span>
-                          <span className="text-xs text-stone-400">{f.members.reduce((a, m) => a + m.seats, 0)} seats</span>
+                      className={`${cardCls} p-3.5 text-left flex flex-col min-h-[124px] transition duration-150 ${selected?.primaryTableId === f.primaryTableId ? "!border-stone-900 ring-1 ring-stone-900" : ""} ${f.members.length > 1 ? "ring-1 ring-stone-300" : ""} ${inCombine ? "bg-[#f3efe9]" : ""}`}>
+                      <button onClick={() => setSelected(f)} className="w-full text-left flex-1">
+                        <div className="flex justify-between items-baseline gap-2">
+                          <span className="font-display text-xl leading-none">{f.label}</span>
+                          <span className="text-xs text-stone-400 tabular-nums">{f.members.reduce((a, m) => a + m.seats, 0)} seats</span>
                         </div>
-                        <div className="text-sm text-stone-500 mt-0.5">{f.needsClearing ? "Needs clearing" : STATUS_TEXT[f.status] ?? f.status}</div>
-                        {f.dueCents > 0 && <div className="text-sm mt-0.5">Bill open · {money(f.dueCents)}</div>}
-                        {f.pendingCount > 0 && <div className="text-sm text-amber-700 mt-0.5">{f.pendingCount} order{f.pendingCount > 1 ? "s" : ""} waiting</div>}
-                        {f.openCallCount > 0 && <div className="text-sm text-red-700 mt-0.5">Calling staff</div>}
+                        <div className="flex items-center gap-1.5 text-sm mt-2">
+                          <span className={`w-2 h-2 rounded-full shrink-0 ${f.needsClearing ? "bg-stone-400" : STATUS_DOT[statusKey] ?? "bg-stone-300"}`} />
+                          <span className="text-stone-600">{f.needsClearing ? "Needs clearing" : STATUS_TEXT[f.status] ?? f.status}</span>
+                        </div>
+                        {f.dueCents > 0 && <div className="text-sm mt-1 tabular-nums">Bill open · <span className="font-semibold">{money(f.dueCents)}</span></div>}
+                        {f.pendingCount > 0 && <div className="text-sm text-amber-700 font-medium mt-1">{f.pendingCount} order{f.pendingCount > 1 ? "s" : ""} waiting</div>}
+                        {f.openCallCount > 0 && <div className="text-sm text-red-700 font-medium mt-1">Calling staff</div>}
                       </button>
-                      <label className="flex items-center gap-1.5 mt-2 text-xs text-stone-500">
-                        <input type="checkbox" checked={inCombine} onChange={(e) => setCombineSel(e.target.checked ? [...combineSel, f.primaryTableId] : combineSel.filter((x) => x !== f.primaryTableId))} />
+                      <label className="flex items-center gap-2 mt-2.5 pt-2.5 border-t border-stone-100 text-xs text-stone-500 cursor-pointer">
+                        <input type="checkbox" className="w-4 h-4 accent-stone-900" checked={inCombine} onChange={(e) => setCombineSel(e.target.checked ? [...combineSel, f.primaryTableId] : combineSel.filter((x) => x !== f.primaryTableId))} />
                         Select to combine
                       </label>
                     </div>
@@ -163,48 +176,53 @@ export default function StaffPage() {
             </section>
           ))}
 
-          <section className="bg-white border border-stone-200 rounded-xl p-3 text-sm">
-            <h2 className="font-medium mb-1">Redeem a reward code</h2>
+          <section className={`${cardCls} p-4 text-sm`}>
+            <h2 className={`${sectionTitleCls} mb-2.5`}>Redeem a reward code</h2>
             <div className="flex gap-2">
-              <input value={rewardCode} onChange={(e) => setRewardCode(e.target.value)} placeholder="EO-XXXXX" className="border border-stone-300 rounded-lg px-3 py-2 flex-1" />
-              <button onClick={async () => { const { ok, data } = await act({ action: "redeemReward", code: rewardCode, sessionId: selected?.sessionId ?? undefined }, "Redeem reward"); if (ok) setMsg(`Reward applied: ${(data as { offerText?: string }).offerText ?? "done"}`); }} className="px-3 py-2 bg-stone-900 text-white rounded-lg">Redeem</button>
+              <input value={rewardCode} onChange={(e) => setRewardCode(e.target.value)} placeholder="EO-XXXXX" className={`${inputCls} flex-1 font-mono tracking-wider`} />
+              <button onClick={async () => { const { ok, data } = await act({ action: "redeemReward", code: rewardCode, sessionId: selected?.sessionId ?? undefined }, "Redeem reward"); if (ok) setMsg(`Reward applied: ${(data as { offerText?: string }).offerText ?? "done"}`); }} className={btnSmDark}>Redeem</button>
             </div>
           </section>
         </div>
 
-        <aside className="bg-white border border-stone-200 rounded-xl p-4 lg:sticky lg:top-4">
-          {!selected && <p className="text-sm text-stone-500">Select a table to open its session, move it, or close it out.</p>}
+        <aside className={`${cardCls} p-5 lg:sticky lg:top-[68px]`}>
+          {!selected && (
+            <div className="text-center py-4">
+              <p className="font-display text-lg mb-1">No table selected</p>
+              <p className="text-sm text-stone-500">Select a table to open its session, move it, or close it out.</p>
+            </div>
+          )}
           {selected && (
-            <div className="text-sm grid gap-3">
+            <div className="text-sm grid gap-4">
               <div>
-                <div className="font-display text-xl">{selected.label}</div>
-                <div className="text-stone-500">{selected.members.length > 1 ? `Combined tables ${selected.members.map((m) => m.label).join(" + ")} · one session, one bill` : `${selected.section} · ${selected.members[0]?.seats ?? 0} seats`}</div>
+                <div className="font-display text-[26px] leading-tight">{selected.label}</div>
+                <div className="text-stone-500 mt-0.5">{selected.members.length > 1 ? `Combined tables ${selected.members.map((m) => m.label).join(" + ")} · one session, one bill` : `${selected.section} · ${selected.members[0]?.seats ?? 0} seats`}</div>
               </div>
               {!selected.sessionId && (
-                <button onClick={() => act({ action: "openSession", tableId: selected.primaryTableId }, "Open session")} className="w-full py-2.5 bg-stone-900 text-white rounded-lg font-medium">Open session</button>
+                <button onClick={() => act({ action: "openSession", tableId: selected.primaryTableId }, "Open session")} className="w-full min-h-12 rounded-xl bg-stone-900 text-white font-semibold transition duration-150 hover:bg-stone-800 active:scale-[0.98]">Open session</button>
               )}
               {selected.needsClearing && (
-                <button onClick={async () => { for (const m of selected.members) await act({ action: "clearTable", tableId: m.id }, "Clear table"); }} className="w-full py-2 border border-stone-300 rounded-lg">Mark cleared</button>
+                <button onClick={async () => { for (const m of selected.members) await act({ action: "clearTable", tableId: m.id }, "Clear table"); }} className={`${btnOutline} w-full`}>Mark cleared</button>
               )}
               {selected.sessionId && (
                 <>
-                  <div className="flex justify-between"><span>Bill due</span><span className="font-medium">{money(selected.dueCents)}</span></div>
+                  <div className="flex justify-between items-baseline border-y border-stone-100 py-3"><span className="text-stone-500">Bill due</span><span className="font-semibold text-xl tabular-nums">{money(selected.dueCents)}</span></div>
                   {selected.shares.filter((s) => s.status === "open").map((s) => (
-                    <div key={s.id} className="flex items-center justify-between border border-stone-100 rounded-lg px-2.5 py-1.5">
-                      <span>Share · {s.label} — {money(s.amountCents)}</span>
-                      <button onClick={async () => { const pin = window.prompt("Manager PIN to write off this share"); if (pin) await act({ action: "writeOffShare", shareId: s.id, managerPin: pin }, "Write off share"); }} className="text-stone-500 underline">Write off</button>
+                    <div key={s.id} className="flex items-center justify-between gap-2 border border-stone-200 rounded-xl px-3 py-2.5">
+                      <span>Share · {s.label} — <span className="tabular-nums font-medium">{money(s.amountCents)}</span></span>
+                      <button onClick={async () => { const pin = window.prompt("Manager PIN to write off this share"); if (pin) await act({ action: "writeOffShare", shareId: s.id, managerPin: pin }, "Write off share"); }} className="text-stone-500 underline underline-offset-2 shrink-0">Write off</button>
                     </div>
                   ))}
                   {state.pendingCash.filter((p) => p.sessionId === selected.sessionId).map((p) => (
-                    <div key={p.id} className="flex items-center justify-between border border-amber-200 bg-amber-50 rounded-lg px-2.5 py-1.5">
-                      <span>Cash to confirm — {money(p.amountCents)}</span>
-                      <button onClick={() => act({ action: "confirmCash", paymentId: p.id }, "Confirm cash")} className="px-2.5 py-1 bg-stone-900 text-white rounded-md">Confirm received</button>
+                    <div key={p.id} className="flex items-center justify-between gap-2 border border-amber-200 bg-amber-50 rounded-xl px-3 py-2.5">
+                      <span>Cash to confirm — <span className="tabular-nums font-medium">{money(p.amountCents)}</span></span>
+                      <button onClick={() => act({ action: "confirmCash", paymentId: p.id }, "Confirm cash")} className={btnSmDark}>Confirm received</button>
                     </div>
                   ))}
                   <div>
-                    <div className="font-medium mb-1">Move this party</div>
+                    <div className={`${sectionTitleCls} mb-2`}>Move this party</div>
                     <div className="flex gap-2">
-                      <select value={moveTarget} onChange={(e) => setMoveTarget(e.target.value)} className="border border-stone-300 rounded-lg px-2 py-2 flex-1">
+                      <select value={moveTarget} onChange={(e) => setMoveTarget(e.target.value)} className="min-h-11 border border-stone-300 rounded-xl px-3 py-2 flex-1 bg-white outline-none focus:border-stone-500">
                         <option value="">Choose a table…</option>
                         {state.floor.filter((f) => f.primaryTableId !== selected.primaryTableId).map((f) => (
                           <option key={f.primaryTableId} value={f.primaryTableId}>{f.label}{f.sessionId ? " (occupied)" : ""}</option>
@@ -216,32 +234,32 @@ export default function StaffPage() {
                         if (target?.sessionId) { setMoveMsg("That table is occupied — merge the two bills into one, or swap the parties."); return; }
                         setMoveMsg("");
                         await act({ action: "moveSession", sessionId: selected.sessionId, toTableId: Number(moveTarget) }, "Move session");
-                      }} className="px-3 py-2 border border-stone-300 rounded-lg">Move</button>
+                      }} className={btnSmOutline}>Move</button>
                     </div>
-                    {moveMsg && <div className="mt-2 grid gap-1.5">
+                    {moveMsg && <div className="mt-2.5 grid gap-2">
                       <p className="text-stone-500">{moveMsg}</p>
                       <div className="flex gap-2">
-                        <button onClick={async () => { await act({ action: "combine", tableIds: [selected.primaryTableId, Number(moveTarget)] }, "Merge tables"); setMoveMsg(""); }} className="px-3 py-1.5 border border-stone-300 rounded-md">Merge bills</button>
-                        <button onClick={async () => { await act({ action: "swapSessions", sessionId: selected.sessionId, toTableId: Number(moveTarget) }, "Swap sessions"); setMoveMsg(""); }} className="px-3 py-1.5 border border-stone-300 rounded-md">Swap parties</button>
+                        <button onClick={async () => { await act({ action: "combine", tableIds: [selected.primaryTableId, Number(moveTarget)] }, "Merge tables"); setMoveMsg(""); }} className={btnSmOutline}>Merge bills</button>
+                        <button onClick={async () => { await act({ action: "swapSessions", sessionId: selected.sessionId, toTableId: Number(moveTarget) }, "Swap sessions"); setMoveMsg(""); }} className={btnSmOutline}>Swap parties</button>
                       </div>
                     </div>}
                   </div>
                   {selected.members.length > 1 && (
                     <div>
-                      <div className="font-medium mb-1">Combined tables</div>
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className={`${sectionTitleCls} mb-2`}>Combined tables</div>
+                      <div className="flex flex-wrap gap-2">
                         {selected.members.slice(1).map((m) => (
-                          <button key={m.id} onClick={() => act({ action: "separate", tableId: m.id }, "Separate table")} className="px-2.5 py-1.5 border border-stone-300 rounded-md">Separate Table {m.label}</button>
+                          <button key={m.id} onClick={() => act({ action: "separate", tableId: m.id }, "Separate table")} className={btnSmOutline}>Separate Table {m.label}</button>
                         ))}
                       </div>
-                      <p className="text-xs text-stone-400 mt-1">Orders stay with {selected.label} when a table separates.</p>
+                      <p className="text-xs text-stone-400 mt-1.5">Orders stay with {selected.label} when a table separates.</p>
                     </div>
                   )}
-                  <label className="flex gap-2 items-start text-stone-600">
-                    <input type="checkbox" id="keepCombined" className="mt-0.5" />
+                  <label className="flex gap-2.5 items-start text-stone-600 cursor-pointer">
+                    <input type="checkbox" id="keepCombined" className="mt-0.5 w-4 h-4 accent-stone-900" />
                     <span>Keep tables combined for the next party</span>
                   </label>
-                  <button onClick={async () => { const keep = (document.getElementById("keepCombined") as HTMLInputElement)?.checked; await act({ action: "closeSession", sessionId: selected.sessionId, keepCombined: Boolean(keep) }, "Close session"); }} className="w-full py-2.5 border border-stone-900 rounded-lg font-medium">Close session</button>
+                  <button onClick={async () => { const keep = (document.getElementById("keepCombined") as HTMLInputElement)?.checked; await act({ action: "closeSession", sessionId: selected.sessionId, keepCombined: Boolean(keep) }, "Close session"); }} className="w-full min-h-12 rounded-xl border-2 border-stone-900 font-semibold transition duration-150 hover:bg-stone-900 hover:text-white active:scale-[0.98]">Close session</button>
                 </>
               )}
             </div>

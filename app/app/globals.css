@@ -1,5 +1,76 @@
 @import "tailwindcss";
+
+@theme {
+  --color-brand: #b3401e;
+  --color-brand-deep: #8f3215;
+  --color-ember: #d97706;
+  --color-cream: #faf8f5;
+  --color-cream-deep: #f3efe9;
+  --color-kds: #171210;
+  --color-kds-card: #221a15;
+  --shadow-card: 0 1px 2px rgba(28, 25, 23, 0.05), 0 1px 3px rgba(28, 25, 23, 0.04);
+  --shadow-lift: 0 8px 24px rgba(28, 25, 23, 0.12), 0 2px 6px rgba(28, 25, 23, 0.08);
+  --shadow-bar: 0 -4px 24px rgba(28, 25, 23, 0.10), 0 -1px 4px rgba(28, 25, 23, 0.06);
+}
+
 :root { --brand: #b3401e; --accent: #d97706; }
+
 html { scroll-behavior: smooth; }
-body { font-family: ui-sans-system, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #faf8f5; color: #1c1917; }
+
+body {
+  font-family: ui-sans-system, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background: #faf8f5;
+  color: #1c1917;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
 .font-display { font-family: Georgia, "Times New Roman", serif; }
+
+/* Touch: no grey tap flash, no double-tap zoom delay, pointer cursor on buttons */
+* { -webkit-tap-highlight-color: transparent; }
+button, a, label, select { touch-action: manipulation; }
+button { cursor: pointer; }
+button:disabled { cursor: default; }
+
+/* Keyboard focus stays clearly visible; mouse/touch focus stays clean */
+:focus-visible { outline: 2px solid #b3401e; outline-offset: 2px; border-radius: 4px; }
+
+::selection { background: rgba(179, 64, 30, 0.18); }
+
+/* Motion: short, calm fades/slides only */
+@keyframes tt-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes tt-slide-up { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes tt-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes tt-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+.animate-fade-in { animation: tt-fade-in 180ms ease-out both; }
+.animate-slide-up { animation: tt-slide-up 220ms cubic-bezier(0.32, 0.72, 0, 1) both; }
+.animate-rise { animation: tt-rise 200ms ease-out both; }
+
+/* Skeleton loading blocks */
+.skeleton {
+  background: linear-gradient(100deg, #ece7e0 40%, #f5f1ea 50%, #ece7e0 60%);
+  background-size: 200% 100%;
+  animation: tt-shimmer 1.4s linear infinite;
+  border-radius: 0.75rem;
+}
+.skeleton-dark {
+  background: linear-gradient(100deg, #2a211a 40%, #372b21 50%, #2a211a 60%);
+  background-size: 200% 100%;
+  animation: tt-shimmer 1.4s linear infinite;
+  border-radius: 0.75rem;
+}
+
+/* Hide scrollbars on chip rails while keeping scroll */
+.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

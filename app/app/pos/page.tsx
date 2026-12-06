@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { money, usePoll, PinLogin, OfflineBanner, staffPost } from "@/app/_ui";
+import { money, usePoll, PinLogin, OfflineBanner, staffPost, btnSmOutline, cardCls, sectionTitleCls, SkeletonRows } from "@/app/_ui";
 
 interface Item { id: number; name: string; priceCents: number; photoUrl: string; is86ed: number }
 interface Cat { id: number; name: string; items: Item[] }
@@ -28,7 +28,7 @@ export default function PosPage() {
   const total = cart.reduce((a, l) => a + (flat.find((i) => i.id === l.itemId)?.priceCents ?? 0) * l.qty, 0);
 
   if (!staff) return <PinLogin title="POS counter" onDone={(s) => { setStaff(s); load(); }} />;
-  if (!state) return <main className="p-6 text-stone-500">Loading…</main>;
+  if (!state) return <main className="min-h-screen bg-stone-50 p-4" aria-label="Loading"><div className="max-w-5xl mx-auto"><SkeletonRows rows={4} /></div></main>;
 
   const place = async () => {
     const { ok, data, queued } = await staffPost({
@@ -52,61 +52,70 @@ export default function PosPage() {
   return (
     <main className="min-h-screen bg-stone-50">
       <OfflineBanner />
-      <header className="bg-white border-b border-stone-200 px-4 py-3 flex items-center gap-3">
-        <h1 className="font-display text-xl">POS counter</h1>
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200 px-4 py-2.5 flex items-center gap-3">
+        <h1 className="font-display text-[22px]">POS counter</h1>
         <span className="text-sm text-stone-500">{staff.name}</span>
-        <a href="/staff" className="ml-auto text-sm px-3 py-1.5 border border-stone-300 rounded-lg bg-white">Floor</a>
+        <a href="/staff" className={`ml-auto ${btnSmOutline}`}>Floor</a>
       </header>
-      {msg && <p className="mx-4 mt-3 text-sm bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">{msg}</p>}
+      {msg && <p className="mx-4 mt-3 text-sm bg-stone-100 border border-stone-200 rounded-xl px-3.5 py-2.5 animate-rise">{msg}</p>}
       <div className="grid lg:grid-cols-[1fr_340px] gap-4 p-4 items-start">
-        <div className="grid gap-4">
+        <div className="grid gap-5">
           {state.menu.map((c) => (
             <section key={c.id}>
-              <h2 className="text-sm font-medium text-stone-500 mb-2">{c.name}</h2>
-              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2">
-                {c.items.map((i) => (
-                  <button key={i.id} disabled={i.is86ed === 1}
-                    onClick={() => setCart((prev) => { const ex = prev.find((l) => l.itemId === i.id); return ex ? prev.map((l) => l.itemId === i.id ? { ...l, qty: l.qty + 1 } : l) : [...prev, { itemId: i.id, qty: 1 }]; })}
-                    className="bg-white border border-stone-200 rounded-xl p-2.5 text-left disabled:opacity-40">
-                    {i.photoUrl && <img src={i.photoUrl} alt="" className="w-full h-20 object-cover rounded-lg mb-1.5" />}
-                    <div className="text-sm font-medium leading-tight">{i.name}</div>
-                    <div className="text-sm text-stone-500">{money(i.priceCents)}</div>
-                  </button>
-                ))}
+              <h2 className={`${sectionTitleCls} mb-2.5`}>{c.name}</h2>
+              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
+                {c.items.map((i) => {
+                  const inCart = cart.find((l) => l.itemId === i.id)?.qty ?? 0;
+                  return (
+                    <button key={i.id} disabled={i.is86ed === 1}
+                      onClick={() => setCart((prev) => { const ex = prev.find((l) => l.itemId === i.id); return ex ? prev.map((l) => l.itemId === i.id ? { ...l, qty: l.qty + 1 } : l) : [...prev, { itemId: i.id, qty: 1 }]; })}
+                      className={`${cardCls} relative p-2.5 text-left transition duration-150 active:scale-[0.98] disabled:active:scale-100 ${i.is86ed === 1 ? "opacity-50" : ""}`}>
+                      {i.photoUrl && (
+                        <span className="relative block mb-2">
+                          <img src={i.photoUrl} alt="" loading="lazy" className={`w-full h-24 object-cover rounded-lg ${i.is86ed === 1 ? "grayscale" : ""}`} />
+                          {inCart > 0 && <span className="absolute top-1.5 right-1.5 min-w-6 h-6 px-1 rounded-full bg-stone-900 text-white text-xs font-bold flex items-center justify-center tabular-nums">{inCart}</span>}
+                          {i.is86ed === 1 && <span className="absolute inset-0 flex items-center justify-center"><span className="bg-stone-900/85 text-white text-[11px] font-semibold px-2 py-1 rounded-md">Sold out</span></span>}
+                        </span>
+                      )}
+                      <div className="text-sm font-medium leading-snug min-h-10">{i.name}</div>
+                      <div className="text-sm text-stone-500 tabular-nums">{money(i.priceCents)}</div>
+                    </button>
+                  );
+                })}
               </div>
             </section>
           ))}
         </div>
-        <aside className="bg-white border border-stone-200 rounded-xl p-4 lg:sticky lg:top-4 text-sm">
-          <h2 className="font-medium mb-2">Current order</h2>
-          <label className="block mb-2">For
-            <select value={tableId} onChange={(e) => setTableId(e.target.value)} className="mt-1 w-full border border-stone-300 rounded-lg px-2 py-2">
+        <aside className={`${cardCls} p-5 lg:sticky lg:top-[68px] text-sm`}>
+          <h2 className="font-display text-lg mb-3">Current order</h2>
+          <label className="block mb-3"><span className="block text-sm font-medium text-stone-700 mb-1.5">For</span>
+            <select value={tableId} onChange={(e) => setTableId(e.target.value)} className="w-full min-h-11 border border-stone-300 rounded-xl px-3 py-2 bg-white outline-none focus:border-stone-500">
               <option value="">Counter / takeaway</option>
               {state.floor.filter((f) => f.sessionId).map((f) => <option key={f.primaryTableId} value={f.primaryTableId}>{f.label} (session open)</option>)}
             </select>
           </label>
-          {cart.length === 0 && <p className="text-stone-500">Tap items to build the order.</p>}
-          <div className="grid gap-1">
+          {cart.length === 0 && <p className="text-stone-500 py-2">Tap items to build the order.</p>}
+          <div className="grid gap-2.5">
             {cart.map((l) => {
               const item = flat.find((i) => i.id === l.itemId);
-              return <div key={l.itemId} className="flex justify-between items-center">
-                <span>{item?.name}</span>
-                <span className="flex items-center gap-2">
-                  <button onClick={() => setCart(cart.map((x) => x.itemId === l.itemId ? { ...x, qty: Math.max(0, x.qty - 1) } : x).filter((x) => x.qty > 0))} className="px-2 border border-stone-200 rounded">−</button>
-                  {l.qty}
-                  <button onClick={() => setCart(cart.map((x) => x.itemId === l.itemId ? { ...x, qty: x.qty + 1 } : x))} className="px-2 border border-stone-200 rounded">+</button>
-                  <span className="w-14 text-right">{money((item?.priceCents ?? 0) * l.qty)}</span>
+              return <div key={l.itemId} className="flex justify-between items-center gap-2">
+                <span className="flex-1 min-w-0 truncate">{item?.name}</span>
+                <span className="flex items-center gap-1.5 shrink-0">
+                  <button onClick={() => setCart(cart.map((x) => x.itemId === l.itemId ? { ...x, qty: Math.max(0, x.qty - 1) } : x).filter((x) => x.qty > 0))} className="w-9 h-9 flex items-center justify-center border border-stone-300 rounded-lg text-base transition active:bg-stone-100" aria-label="One less">−</button>
+                  <span className="w-6 text-center font-medium tabular-nums">{l.qty}</span>
+                  <button onClick={() => setCart(cart.map((x) => x.itemId === l.itemId ? { ...x, qty: x.qty + 1 } : x))} className="w-9 h-9 flex items-center justify-center border border-stone-300 rounded-lg text-base transition active:bg-stone-100" aria-label="One more">+</button>
+                  <span className="w-16 text-right tabular-nums font-medium">{money((item?.priceCents ?? 0) * l.qty)}</span>
                 </span>
               </div>;
             })}
           </div>
-          <div className="flex justify-between font-medium border-t border-stone-100 mt-2 pt-2"><span>Items total (tax added on the bill)</span><span>{money(total)}</span></div>
-          <button disabled={!cart.length} onClick={place} className="w-full mt-3 py-2.5 bg-stone-900 text-white rounded-lg font-medium disabled:opacity-40">Send to kitchen</button>
+          <div className="flex justify-between items-baseline font-semibold border-t border-stone-100 mt-3 pt-3"><span>Items total <span className="block text-xs font-normal text-stone-400">Tax is added on the bill</span></span><span className="text-lg tabular-nums">{money(total)}</span></div>
+          <button disabled={!cart.length} onClick={place} className="w-full mt-3 min-h-12 rounded-xl bg-stone-900 text-white font-semibold transition duration-150 hover:bg-stone-800 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100">Send to kitchen</button>
           {lastOrder && (
-            <div className="mt-3 border-t border-stone-100 pt-3 grid gap-2">
-              <div className="flex justify-between"><span>Order #{lastOrder.id}</span><span className="font-medium">{money(lastOrder.totalCents)}</span></div>
-              <button onClick={() => payLast("card")} className="w-full py-2 border border-stone-300 rounded-lg">Take card (simulated)</button>
-              <button onClick={() => payLast("cash")} className="w-full py-2 border border-stone-300 rounded-lg">Take cash</button>
+            <div className="mt-4 border-t border-stone-100 pt-4 grid gap-2 animate-rise">
+              <div className="flex justify-between"><span>Order #{lastOrder.id}</span><span className="font-semibold tabular-nums">{money(lastOrder.totalCents)}</span></div>
+              <button onClick={() => payLast("card")} className="w-full min-h-11 border border-stone-300 rounded-xl font-medium transition duration-150 hover:border-stone-400 active:scale-[0.98]">Take card (simulated)</button>
+              <button onClick={() => payLast("cash")} className="w-full min-h-11 border border-stone-300 rounded-xl font-medium transition duration-150 hover:border-stone-400 active:scale-[0.98]">Take cash</button>
             </div>
           )}
         </aside>

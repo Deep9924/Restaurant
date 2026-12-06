@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cardCls, IconChevronRight } from "@/app/_ui";
 
 const screens = [
   { href: "/t/eo7-t5-hd54", name: "Guest — Table 5", desc: "What a guest sees after scanning the table QR. Staff must open Table 5's session first (Staff screen) before ordering works." },
@@ -11,14 +12,20 @@ const screens = [
 ];
 export default function Home() {
   return (
-    <main className="max-w-3xl mx-auto p-6">
-      <h1 className="font-display text-3xl mb-1">TableTap</h1>
-      <p className="text-stone-500 mb-6">Ember &amp; Oak — demo restaurant. Pick a screen to open it. All screens run off the same live system.</p>
+    <main className="max-w-3xl mx-auto p-6 sm:p-8">
+      <div className="flex items-center gap-3 mb-1.5">
+        <div className="w-11 h-11 rounded-2xl bg-[#b3401e] text-white flex items-center justify-center font-display text-xl">E</div>
+        <h1 className="font-display text-[32px] leading-none">TableTap</h1>
+      </div>
+      <p className="text-stone-500 mb-7">Ember &amp; Oak — demo restaurant. Pick a screen to open it. All screens run off the same live system.</p>
       <div className="grid gap-3">
         {screens.map((s) => (
-          <Link key={s.href} href={s.href} className="block bg-white border border-stone-200 rounded-xl p-4 hover:border-stone-400">
-            <div className="font-medium">{s.name}</div>
-            <div className="text-sm text-stone-500 mt-0.5">{s.desc}</div>
+          <Link key={s.href} href={s.href} className={`${cardCls} group flex items-center gap-3 p-4 sm:p-5 transition duration-150 hover:border-stone-400 active:scale-[0.99]`}>
+            <span className="flex-1 min-w-0">
+              <span className="block font-semibold text-[15px]">{s.name}</span>
+              <span className="block text-sm text-stone-500 mt-0.5 leading-relaxed">{s.desc}</span>
+            </span>
+            <IconChevronRight className="w-5 h-5 text-stone-300 transition duration-150 group-hover:text-stone-500" />
           </Link>
         ))}
       </div>

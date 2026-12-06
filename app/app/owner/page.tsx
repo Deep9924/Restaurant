@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { money } from "@/app/_ui";
+import { money, btnDark, btnOutline, btnSmDark, btnSmOutline, cardCls, inputCls, sectionTitleCls, IconCheck, SkeletonRows } from "@/app/_ui";
 
 interface OwnerState {
   restaurant: {
@@ -57,39 +57,45 @@ export default function OwnerPage() {
     return data;
   };
 
-  if (authed === null) return <main className="p-6 text-stone-500">Loading…</main>;
+  if (authed === null) return <main className="min-h-screen bg-stone-50 p-4" aria-label="Loading"><div className="max-w-5xl mx-auto"><SkeletonRows rows={3} /></div></main>;
   if (!authed) return <OwnerLogin onDone={() => { setAuthed(true); load(); }} />;
-  if (!state) return <main className="p-6 text-stone-500">Loading…</main>;
+  if (!state) return <main className="min-h-screen bg-stone-50 p-4" aria-label="Loading"><div className="max-w-5xl mx-auto"><SkeletonRows rows={3} /></div></main>;
   const r = state.restaurant;
   const doneCount = SETUP_STEPS.filter(([k]) => state.setup[k]).length;
 
   return (
     <main className="min-h-screen bg-stone-50">
-      <header className="bg-white border-b border-stone-200 px-4 py-3 flex flex-wrap items-center gap-2">
-        <h1 className="font-display text-xl mr-2">{r.name} — Owner</h1>
-        {["dashboard", "menu", "tables", "settings", "staff", "screens", "setup"].map((t) => (
-          <button key={t} onClick={() => setTab(t)} className={`px-3 py-1.5 rounded-lg text-sm capitalize ${tab === t ? "bg-stone-900 text-white" : "bg-white border border-stone-200"}`}>{t === "tables" ? "Tables & QR" : t}</button>
-        ))}
-        <span className="ml-auto text-sm text-stone-500">Setup: {doneCount} of 10 done</span>
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200 px-4 py-2.5 flex flex-wrap items-center gap-2">
+        <h1 className="font-display text-[22px] mr-1">{r.name} <span className="text-stone-400 text-lg">· Owner</span></h1>
+        <nav className="flex gap-1 bg-stone-200/60 rounded-xl p-1 overflow-x-auto no-scrollbar" aria-label="Owner sections">
+          {["dashboard", "menu", "tables", "settings", "staff", "screens", "setup"].map((t) => (
+            <button key={t} onClick={() => setTab(t)} className={`min-h-9 px-3 rounded-lg text-sm capitalize whitespace-nowrap transition duration-150 ${tab === t ? "bg-white shadow-sm font-semibold text-stone-900" : "text-stone-600 font-medium"}`}>{t === "tables" ? "Tables & QR" : t}</button>
+          ))}
+        </nav>
+        <span className="ml-auto text-sm text-stone-500 tabular-nums">Setup: {doneCount} of 10 done</span>
       </header>
-      {msg && <p className="mx-4 mt-3 text-sm bg-red-50 border border-red-200 text-red-800 rounded-lg px-3 py-2">{msg}</p>}
+      {msg && <p className="mx-4 mt-3 text-sm bg-red-50 border border-red-200 text-red-800 rounded-xl px-3.5 py-2.5 animate-rise">{msg}</p>}
       <div className="p-4 max-w-6xl mx-auto">
         {tab === "dashboard" && (
           <div className="grid gap-4">
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               {[["Sales today", money(state.report.salesCents)], ["Orders today", String(state.report.ordersToday)], ["Tips today", money(state.report.tipsCents)], ["Rewards issued", String(state.report.rewardsIssued)]].map(([k, v]) => (
-                <div key={k} className="bg-white border border-stone-200 rounded-xl p-4"><div className="text-sm text-stone-500">{k}</div><div className="text-2xl font-medium mt-0.5">{v}</div></div>
+                <div key={k} className={`${cardCls} p-4`}><div className={sectionTitleCls}>{k}</div><div className="text-[28px] leading-tight font-semibold mt-1.5 tabular-nums">{v}</div></div>
               ))}
             </div>
-            <div className="bg-white border border-stone-200 rounded-xl p-4 text-sm">
-              <h2 className="font-medium mb-2">Orders by type today</h2>
+            <div className={`${cardCls} p-5 text-sm`}>
+              <h2 className={`${sectionTitleCls} mb-2`}>Orders by type today</h2>
               {Object.entries(state.report.byKind).length === 0 && <p className="text-stone-500">No orders yet today.</p>}
-              {Object.entries(state.report.byKind).map(([k, v]) => <div key={k} className="flex justify-between py-0.5"><span className="capitalize">{k.replace("web-", "Website ")}</span><span>{v}</span></div>)}
+              <div className="divide-y divide-stone-100">
+                {Object.entries(state.report.byKind).map(([k, v]) => <div key={k} className="flex justify-between py-2"><span className="capitalize">{k.replace("web-", "Website ")}</span><span className="font-medium tabular-nums">{v}</span></div>)}
+              </div>
             </div>
-            <div className="bg-white border border-stone-200 rounded-xl p-4 text-sm">
-              <h2 className="font-medium mb-2">Recent activity</h2>
+            <div className={`${cardCls} p-5 text-sm`}>
+              <h2 className={`${sectionTitleCls} mb-2`}>Recent activity</h2>
               {state.audit.length === 0 && <p className="text-stone-500">Nothing yet.</p>}
-              {state.audit.map((a) => <div key={a.id} className="flex gap-2 py-0.5 text-stone-600"><span>{a.actor}</span><span>{a.action}</span><span className="text-stone-400">{a.detail}</span></div>)}
+              <div className="divide-y divide-stone-100">
+                {state.audit.map((a) => <div key={a.id} className="flex gap-2 py-2 text-stone-600"><span className="font-medium text-stone-800">{a.actor}</span><span>{a.action}</span><span className="text-stone-400 truncate">{a.detail}</span></div>)}
+              </div>
             </div>
           </div>
         )}
@@ -99,15 +105,15 @@ export default function OwnerPage() {
         {tab === "staff" && <StaffTab state={state} act={act} />}
         {tab === "screens" && <ScreensTab state={state} act={act} />}
         {tab === "setup" && (
-          <div className="bg-white border border-stone-200 rounded-xl p-4 max-w-2xl">
-            <h2 className="font-medium mb-1">Setup checklist</h2>
-            <p className="text-sm text-stone-500 mb-3">Steps tick themselves off as you complete them. Payments and Go live are confirmed by you.</p>
+          <div className={`${cardCls} p-5 max-w-2xl`}>
+            <h2 className="font-display text-xl mb-1">Setup checklist</h2>
+            <p className="text-sm text-stone-500 mb-4">Steps tick themselves off as you complete them. Payments and Go live are confirmed by you.</p>
             <div className="grid gap-2">
               {SETUP_STEPS.map(([key, label], i) => (
-                <div key={key} className="flex items-center gap-2 text-sm border border-stone-100 rounded-lg px-3 py-2">
-                  <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs ${state.setup[key] ? "bg-emerald-600 text-white" : "bg-stone-100 text-stone-400"}`}>{state.setup[key] ? "✓" : i + 1}</span>
-                  <span className={state.setup[key] ? "" : "text-stone-600"}>{label}</span>
-                  {MANUAL_STEPS.has(key) && !state.setup[key] && <button onClick={() => act({ action: "setupStep", step: key, done: true })} className="ml-auto px-2.5 py-1 border border-stone-300 rounded-md">Confirm done</button>}
+                <div key={key} className={`flex items-center gap-3 text-sm border rounded-xl px-3.5 py-3 ${state.setup[key] ? "border-emerald-200 bg-emerald-50/50" : "border-stone-200"}`}>
+                  <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold shrink-0 ${state.setup[key] ? "bg-emerald-600 text-white" : "bg-stone-100 text-stone-400"}`}>{state.setup[key] ? <IconCheck className="w-3.5 h-3.5" /> : i + 1}</span>
+                  <span className={state.setup[key] ? "font-medium" : "text-stone-600"}>{label}</span>
+                  {MANUAL_STEPS.has(key) && !state.setup[key] && <button onClick={() => act({ action: "setupStep", step: key, done: true })} className={`${btnSmOutline} ml-auto`}>Confirm done</button>}
                 </div>
               ))}
             </div>
@@ -129,18 +135,19 @@ function OwnerLogin({ onDone }: { onDone: () => void }) {
     onDone();
   };
   return (
-    <main className="min-h-screen flex items-center justify-center bg-stone-100 p-4">
-      <div className="bg-white rounded-2xl border border-stone-200 p-6 w-full max-w-sm">
-        <h1 className="font-display text-xl mb-1">Owner sign-in</h1>
-        <p className="text-sm text-stone-500 mb-4">Use the owner email and password, or an owner/manager PIN.</p>
-        <div className="grid gap-2">
-          <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" className="border border-stone-300 rounded-lg px-3 py-2.5" />
-          <input value={password} onChange={(e) => setPassword(e.target.value)} type="password" placeholder="Password" className="border border-stone-300 rounded-lg px-3 py-2.5" />
-          <button onClick={() => submit({ email, password })} className="py-2.5 bg-stone-900 text-white rounded-lg font-medium">Sign in</button>
-          <div className="text-center text-xs text-stone-400">or</div>
-          <input value={pin} onChange={(e) => setPin(e.target.value)} inputMode="numeric" placeholder="PIN" className="border border-stone-300 rounded-lg px-3 py-2.5 text-center tracking-[0.4em]" />
-          <button onClick={() => submit({ pin })} className="py-2.5 border border-stone-300 rounded-lg font-medium">Sign in with PIN</button>
-          {err && <p className="text-sm text-red-700">{err}</p>}
+    <main className="min-h-screen flex items-center justify-center bg-[#f3efe9] p-4">
+      <div className={`${cardCls} shadow-[0_8px_24px_rgba(28,25,23,0.08)] p-6 sm:p-8 w-full max-w-sm animate-rise`}>
+        <div className="w-10 h-10 rounded-xl bg-[#b3401e] text-white flex items-center justify-center font-display text-lg mb-4">E</div>
+        <h1 className="font-display text-2xl mb-1">Owner sign-in</h1>
+        <p className="text-sm text-stone-500 mb-5">Use the owner email and password, or an owner/manager PIN.</p>
+        <div className="grid gap-2.5">
+          <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" className={inputCls} />
+          <input value={password} onChange={(e) => setPassword(e.target.value)} type="password" placeholder="Password" className={inputCls} />
+          <button onClick={() => submit({ email, password })} className={`${btnDark} min-h-12 text-base`}>Sign in</button>
+          <div className="flex items-center gap-3 text-xs text-stone-400 my-1"><span className="flex-1 border-t border-stone-200" />or<span className="flex-1 border-t border-stone-200" /></div>
+          <input value={pin} onChange={(e) => setPin(e.target.value)} inputMode="numeric" placeholder="PIN" className={`${inputCls} text-center tracking-[0.4em]`} />
+          <button onClick={() => submit({ pin })} className={`${btnOutline} min-h-12`}>Sign in with PIN</button>
+          {err && <p className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{err}</p>}
         </div>
       </div>
     </main>
@@ -158,18 +165,18 @@ function MenuTab({ state, act }: { state: OwnerState; act: (b: Record<string, un
   return (
     <div className="grid gap-4">
       {state.menu.map((c) => (
-        <section key={c.id} className="bg-white border border-stone-200 rounded-xl p-4">
-          <div className="flex items-center gap-2 mb-2"><h2 className="font-medium">{c.name}</h2>
+        <section key={c.id} className={`${cardCls} p-5`}>
+          <div className="flex items-center gap-2 mb-3"><h2 className="font-display text-lg">{c.name}</h2>
             <button onClick={() => act({ action: "deleteCategory", id: c.id })} className="text-xs text-stone-400 underline ml-auto">delete category</button></div>
           <div className="grid gap-2">
             {c.items.map((i) => (
-              <div key={i.id} className="flex items-center gap-3 text-sm border border-stone-100 rounded-lg px-3 py-2">
-                {i.photoUrl && <img src={i.photoUrl} alt="" className="w-10 h-10 rounded-md object-cover" />}
-                <span className="font-medium">{i.name}</span><span className="text-stone-500">{money(i.priceCents)}</span>
-                {i.is86ed === 1 && <span className="text-red-700 text-xs font-medium">sold out</span>}
+              <div key={i.id} className="flex items-center gap-3 text-sm border border-stone-100 rounded-xl px-3 py-2.5 transition duration-150 hover:bg-stone-50">
+                {i.photoUrl && <img src={i.photoUrl} alt="" loading="lazy" className="w-11 h-11 rounded-lg object-cover shrink-0" />}
+                <span className="font-medium">{i.name}</span><span className="text-stone-500 tabular-nums">{money(i.priceCents)}</span>
+                {i.is86ed === 1 && <span className="text-red-700 text-xs font-semibold bg-red-50 px-2 py-0.5 rounded-full">sold out</span>}
                 <span className="ml-auto flex gap-2">
-                  <button onClick={() => act({ action: "toggle86", id: i.id })} className="px-2.5 py-1 border border-stone-300 rounded-md">{i.is86ed ? "Back on sale" : "Mark sold out"}</button>
-                  <button onClick={() => act({ action: "deleteItem", id: i.id })} className="px-2.5 py-1 border border-stone-300 rounded-md text-stone-500">Remove</button>
+                  <button onClick={() => act({ action: "toggle86", id: i.id })} className={btnSmOutline}>{i.is86ed ? "Back on sale" : "Mark sold out"}</button>
+                  <button onClick={() => act({ action: "deleteItem", id: i.id })} className={btnSmOutline}>Remove</button>
                 </span>
               </div>
             ))}
@@ -181,40 +188,40 @@ function MenuTab({ state, act }: { state: OwnerState; act: (b: Record<string, un
           </div>
         </section>
       ))}
-      <section className="bg-white border border-stone-200 rounded-xl p-4 text-sm">
-        <h2 className="font-medium mb-2">Add an item</h2>
+      <section className={`${cardCls} p-5 text-sm`}>
+        <h2 className="font-display text-lg mb-3">Add an item</h2>
         <div className="grid sm:grid-cols-2 gap-2">
-          <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Name" className="border border-stone-300 rounded-lg px-3 py-2" />
-          <input value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} placeholder="Price e.g. 12.50" className="border border-stone-300 rounded-lg px-3 py-2" />
-          <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Description" className="border border-stone-300 rounded-lg px-3 py-2 sm:col-span-2" />
-          <input value={form.photoUrl} onChange={(e) => setForm({ ...form, photoUrl: e.target.value })} placeholder="Photo URL" className="border border-stone-300 rounded-lg px-3 py-2 sm:col-span-2" />
-          <select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} className="border border-stone-300 rounded-lg px-3 py-2">
+          <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Name" className={inputCls} />
+          <input value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} placeholder="Price e.g. 12.50" className={inputCls} />
+          <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Description" className={`${inputCls} sm:col-span-2`} />
+          <input value={form.photoUrl} onChange={(e) => setForm({ ...form, photoUrl: e.target.value })} placeholder="Photo URL" className={`${inputCls} sm:col-span-2`} />
+          <select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} className={inputCls}>
             <option value="">Category…</option>{state.menu.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-          <select value={form.stationId} onChange={(e) => setForm({ ...form, stationId: e.target.value })} className="border border-stone-300 rounded-lg px-3 py-2">
+          <select value={form.stationId} onChange={(e) => setForm({ ...form, stationId: e.target.value })} className={inputCls}>
             <option value="">Kitchen station…</option>{state.stations.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
           <label className="flex gap-2 items-center"><input type="checkbox" checked={form.isAlcohol} onChange={(e) => setForm({ ...form, isAlcohol: e.target.checked })} /> Alcohol (liquor tax applies)</label>
         </div>
-        <button onClick={submitItem} className="mt-3 px-4 py-2 bg-stone-900 text-white rounded-lg">Add item</button>
+        <button onClick={submitItem} className={`${btnDark} mt-3`}>Add item</button>
         <div className="flex gap-2 mt-4">
-          <input value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="New category name" className="border border-stone-300 rounded-lg px-3 py-2 flex-1" />
-          <button onClick={() => { act({ action: "addCategory", name: newCat }); setNewCat(""); }} className="px-3 py-2 border border-stone-300 rounded-lg">Add category</button>
+          <input value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="New category name" className={`${inputCls} flex-1`} />
+          <button onClick={() => { act({ action: "addCategory", name: newCat }); setNewCat(""); }} className={btnOutline}>Add category</button>
         </div>
         <div className="mt-4 border-t border-stone-100 pt-3">
           <div className="font-medium mb-1">Add modifier group to an item</div>
           <div className="grid sm:grid-cols-3 gap-2">
-            <select value={modForm.itemId} onChange={(e) => setModForm({ ...modForm, itemId: e.target.value })} className="border border-stone-300 rounded-lg px-3 py-2">
+            <select value={modForm.itemId} onChange={(e) => setModForm({ ...modForm, itemId: e.target.value })} className={inputCls}>
               <option value="">Item…</option>{state.menu.flatMap((c) => c.items).map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
             </select>
-            <input value={modForm.name} onChange={(e) => setModForm({ ...modForm, name: e.target.value })} placeholder="Group name e.g. Size" className="border border-stone-300 rounded-lg px-3 py-2" />
-            <input value={modForm.options} onChange={(e) => setModForm({ ...modForm, options: e.target.value })} placeholder="Options: Small:0, Large:300" className="border border-stone-300 rounded-lg px-3 py-2" />
+            <input value={modForm.name} onChange={(e) => setModForm({ ...modForm, name: e.target.value })} placeholder="Group name e.g. Size" className={inputCls} />
+            <input value={modForm.options} onChange={(e) => setModForm({ ...modForm, options: e.target.value })} placeholder="Options: Small:0, Large:300" className={inputCls} />
           </div>
           <button onClick={() => {
             const options = modForm.options.split(",").map((s) => { const [n, p] = s.split(":"); return { name: (n ?? "").trim(), priceDeltaCents: Number(p ?? 0) }; }).filter((o) => o.name);
             act({ action: "addModifierGroup", itemId: Number(modForm.itemId), name: modForm.name, options, maxPicks: 1 });
             setModForm({ itemId: "", name: "", options: "" });
-          }} className="mt-2 px-3 py-2 border border-stone-300 rounded-lg">Add modifier group</button>
+          }} className={`${btnOutline} mt-2`}>Add modifier group</button>
         </div>
       </section>
     </div>
@@ -226,26 +233,26 @@ function TablesTab({ state, act }: { state: OwnerState; act: (b: Record<string, 
   const base = typeof window !== "undefined" ? window.location.origin : "";
   return (
     <div className="grid gap-4">
-      <div className="bg-white border border-stone-200 rounded-xl p-4">
-        <div className="flex items-center mb-2"><h2 className="font-medium">Tables</h2>
-          <a href="/owner/qr-print" target="_blank" className="ml-auto text-sm px-3 py-1.5 border border-stone-300 rounded-lg">Print QR stands sheet</a></div>
+      <div className={`${cardCls} p-5`}>
+        <div className="flex items-center mb-3"><h2 className="font-display text-lg">Tables</h2>
+          <a href="/owner/qr-print" target="_blank" className={`${btnSmOutline} ml-auto`}>Print QR stands sheet</a></div>
         <div className="grid gap-2 text-sm">
           {state.tables.filter((t) => t.active === 1).map((t) => (
-            <div key={t.id} className="flex flex-wrap items-center gap-2 border border-stone-100 rounded-lg px-3 py-2">
+            <div key={t.id} className="flex flex-wrap items-center gap-2 border border-stone-100 rounded-xl px-3 py-2.5">
               <span className="font-medium">Table {t.label}</span><span className="text-stone-500">{t.section} · {t.seats} seats</span>
               <a href={`/t/${t.qrToken}`} target="_blank" className="text-stone-600 underline break-all">{base}/t/{t.qrToken}</a>
               <span className="ml-auto flex gap-2">
-                <button onClick={() => act({ action: "rotateToken", id: t.id })} className="px-2.5 py-1 border border-stone-300 rounded-md">Replace QR code</button>
-                <button onClick={() => act({ action: "deleteTable", id: t.id })} className="px-2.5 py-1 border border-stone-300 rounded-md text-stone-500">Remove</button>
+                <button onClick={() => act({ action: "rotateToken", id: t.id })} className={btnSmOutline}>Replace QR code</button>
+                <button onClick={() => act({ action: "deleteTable", id: t.id })} className={btnSmOutline}>Remove</button>
               </span>
             </div>
           ))}
         </div>
         <div className="flex flex-wrap gap-2 mt-3 text-sm">
-          <input value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} placeholder="Label e.g. 9" className="border border-stone-300 rounded-lg px-3 py-2 w-28" />
-          <input value={form.seats} onChange={(e) => setForm({ ...form, seats: e.target.value })} placeholder="Seats" inputMode="numeric" className="border border-stone-300 rounded-lg px-3 py-2 w-24" />
-          <input value={form.section} onChange={(e) => setForm({ ...form, section: e.target.value })} placeholder="Section" className="border border-stone-300 rounded-lg px-3 py-2" />
-          <button onClick={() => { act({ action: "addTable", label: form.label, seats: Number(form.seats), section: form.section }); setForm({ label: "", seats: "4", section: "Dining room" }); }} className="px-3 py-2 bg-stone-900 text-white rounded-lg">Add table</button>
+          <input value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} placeholder="Label e.g. 9" className={`${inputCls} !w-28`} />
+          <input value={form.seats} onChange={(e) => setForm({ ...form, seats: e.target.value })} placeholder="Seats" inputMode="numeric" className={`${inputCls} !w-24`} />
+          <input value={form.section} onChange={(e) => setForm({ ...form, section: e.target.value })} placeholder="Section" className={inputCls} />
+          <button onClick={() => { act({ action: "addTable", label: form.label, seats: Number(form.seats), section: form.section }); setForm({ label: "", seats: "4", section: "Dining room" }); }} className={btnDark}>Add table</button>
         </div>
         <p className="text-xs text-stone-400 mt-2">QR codes are printed once and stay the same. “Replace QR code” is only for a lost or damaged stand — the old code stops working.</p>
       </div>
@@ -279,11 +286,11 @@ function SettingsTab({ state, act, setMsg }: { state: OwnerState; act: (b: Recor
     });
     setMsg("");
   };
-  const inp = "border border-stone-300 rounded-lg px-3 py-2 w-full";
+  const inp = inputCls;
   return (
     <div className="grid gap-4 max-w-3xl text-sm">
-      <section className="bg-white border border-stone-200 rounded-xl p-4">
-        <h2 className="font-medium mb-2">Business & branding</h2>
+      <section className={`${cardCls} p-5`}>
+        <h2 className="font-display text-lg mb-3">Business & branding</h2>
         <div className="grid sm:grid-cols-2 gap-2">
           <input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Restaurant name" className={inp} />
           <input value={f.tagline} onChange={(e) => setF({ ...f, tagline: e.target.value })} placeholder="Tagline" className={inp} />
@@ -294,8 +301,8 @@ function SettingsTab({ state, act, setMsg }: { state: OwnerState; act: (b: Recor
           <label>Accent colour<input type="color" value={f.accentColor} onChange={(e) => setF({ ...f, accentColor: e.target.value })} className="ml-2 align-middle" /></label>
         </div>
       </section>
-      <section className="bg-white border border-stone-200 rounded-xl p-4">
-        <h2 className="font-medium mb-2">Tax (Saskatchewan defaults)</h2>
+      <section className={`${cardCls} p-5`}>
+        <h2 className="font-display text-lg mb-3">Tax (Saskatchewan defaults)</h2>
         <div className="grid grid-cols-3 gap-2">
           <label>GST (basis points)<input value={f.gstBps} onChange={(e) => setF({ ...f, gstBps: e.target.value })} className={inp} /></label>
           <label>PST (basis points)<input value={f.pstBps} onChange={(e) => setF({ ...f, pstBps: e.target.value })} className={inp} /></label>
@@ -303,8 +310,8 @@ function SettingsTab({ state, act, setMsg }: { state: OwnerState; act: (b: Recor
         </div>
         <p className="text-xs text-stone-400 mt-1">500 = 5%. Tips are calculated on the pre-tax subtotal.</p>
       </section>
-      <section className="bg-white border border-stone-200 rounded-xl p-4">
-        <h2 className="font-medium mb-2">Ordering perimeter</h2>
+      <section className={`${cardCls} p-5`}>
+        <h2 className="font-display text-lg mb-3">Ordering perimeter</h2>
         <div className="grid grid-cols-3 gap-2">
           <label>Centre latitude<input value={f.perimeterLat} onChange={(e) => setF({ ...f, perimeterLat: e.target.value })} className={inp} /></label>
           <label>Centre longitude<input value={f.perimeterLng} onChange={(e) => setF({ ...f, perimeterLng: e.target.value })} className={inp} /></label>
@@ -312,13 +319,13 @@ function SettingsTab({ state, act, setMsg }: { state: OwnerState; act: (b: Recor
         </div>
         <p className="text-xs text-stone-400 mt-1">Only ever a flag on an order for staff to check — it never blocks a guest.</p>
       </section>
-      <section className="bg-white border border-stone-200 rounded-xl p-4">
-        <h2 className="font-medium mb-2">Bill splitting</h2>
+      <section className={`${cardCls} p-5`}>
+        <h2 className="font-display text-lg mb-3">Bill splitting</h2>
         <label className="flex gap-2 items-center"><input type="checkbox" checked={splitAllowed} onChange={(e) => setSplitAllowed(e.target.checked)} /> Allow guests to split the bill</label>
         <p className="text-xs text-stone-400 mt-1">Card payments cost 2.9% + 30¢ each. Splitting a $120 bill four ways costs about 90¢ more in fixed fees than one payment; eight ways, about $2.10 more. Turn this off to keep one payment per table.</p>
       </section>
-      <section className="bg-white border border-stone-200 rounded-xl p-4">
-        <h2 className="font-medium mb-2">Delivery (website orders)</h2>
+      <section className={`${cardCls} p-5`}>
+        <h2 className="font-display text-lg mb-3">Delivery (website orders)</h2>
         <p className="text-xs text-stone-400 mb-2">Courier quotes are simulated in this phase — no live DoorDash, Uber or Skip account is connected.</p>
         <div className="grid gap-2">
           <label className="flex gap-2 items-center"><input type="checkbox" checked={d.driveOn} onChange={(e) => setD({ ...d, driveOn: e.target.checked })} /> DoorDash Drive — flat fee $<input value={d.driveFee} onChange={(e) => setD({ ...d, driveFee: e.target.value })} className="border border-stone-300 rounded px-2 py-1 w-20" /> per delivery</label>
@@ -337,7 +344,7 @@ function SettingsTab({ state, act, setMsg }: { state: OwnerState; act: (b: Recor
           </div>
         </div>
       </section>
-      <button onClick={save} className="px-4 py-2.5 bg-stone-900 text-white rounded-lg font-medium justify-self-start">Save settings</button>
+      <button onClick={save} className={`${btnDark} min-h-12 px-6 justify-self-start`}>Save settings</button>
     </div>
   );
 }
@@ -346,26 +353,26 @@ function StaffTab({ state, act }: { state: OwnerState; act: (b: Record<string, u
   const [form, setForm] = useState({ name: "", role: "server", pin: "" });
   return (
     <div className="bg-white border border-stone-200 rounded-xl p-4 max-w-2xl text-sm">
-      <h2 className="font-medium mb-2">Staff & PINs</h2>
+      <h2 className="font-display text-lg mb-3">Staff & PINs</h2>
       <div className="grid gap-2">
         {state.staff.map((s) => (
-          <div key={s.id} className="flex items-center gap-2 border border-stone-100 rounded-lg px-3 py-2">
+          <div key={s.id} className="flex items-center gap-2 border border-stone-100 rounded-xl px-3 py-2.5">
             <span className="font-medium">{s.name}</span><span className="text-stone-500 capitalize">{s.role}</span>
             {s.email && <span className="text-stone-400">{s.email}</span>}
             <span className="ml-auto">{s.active === 1
-              ? <button onClick={() => act({ action: "deactivateStaff", id: s.id })} className="px-2.5 py-1 border border-stone-300 rounded-md text-stone-500">Deactivate</button>
+              ? <button onClick={() => act({ action: "deactivateStaff", id: s.id })} className={btnSmOutline}>Deactivate</button>
               : <span className="text-stone-400">inactive</span>}</span>
           </div>
         ))}
       </div>
       <p className="text-xs text-stone-400 mt-2">PINs are stored hashed and are never shown anywhere — not here, not on any screen.</p>
       <div className="flex flex-wrap gap-2 mt-3">
-        <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Name" className="border border-stone-300 rounded-lg px-3 py-2" />
-        <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className="border border-stone-300 rounded-lg px-3 py-2">
+        <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Name" className={inputCls} />
+        <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className={inputCls}>
           <option value="server">Server</option><option value="kitchen">Kitchen</option><option value="manager">Manager</option><option value="owner">Owner</option>
         </select>
-        <input value={form.pin} onChange={(e) => setForm({ ...form, pin: e.target.value })} placeholder="4–6 digit PIN" inputMode="numeric" className="border border-stone-300 rounded-lg px-3 py-2 w-36" />
-        <button onClick={() => { act({ action: "addStaff", ...form }); setForm({ name: "", role: "server", pin: "" }); }} className="px-3 py-2 bg-stone-900 text-white rounded-lg">Add staff</button>
+        <input value={form.pin} onChange={(e) => setForm({ ...form, pin: e.target.value })} placeholder="4–6 digit PIN" inputMode="numeric" className={`${inputCls} !w-36`} />
+        <button onClick={() => { act({ action: "addStaff", ...form }); setForm({ name: "", role: "server", pin: "" }); }} className={btnDark}>Add staff</button>
       </div>
     </div>
   );
@@ -374,26 +381,26 @@ function StaffTab({ state, act }: { state: OwnerState; act: (b: Record<string, u
 function ScreensTab({ state, act }: { state: OwnerState; act: (b: Record<string, unknown>) => Promise<Record<string, unknown>> }) {
   const [form, setForm] = useState({ name: "", role: "staff" });
   return (
-    <div className="bg-white border border-stone-200 rounded-xl p-4 max-w-2xl text-sm">
-      <h2 className="font-medium mb-1">Screens</h2>
+    <div className={`${cardCls} p-5 max-w-2xl text-sm`}>
+      <h2 className="font-display text-lg mb-1">Screens</h2>
       <p className="text-stone-500 mb-3">Every display in the restaurant, in one list. To add one: create it here, then open <span className="font-medium">/pair</span> on the new device and enter the code shown.</p>
       <div className="grid gap-2">
         {state.screens.map((s) => (
-          <div key={s.id} className="flex items-center gap-2 border border-stone-100 rounded-lg px-3 py-2">
+          <div key={s.id} className="flex items-center gap-2 border border-stone-100 rounded-xl px-3 py-2.5">
             <span className="font-medium">{s.name}</span>
             <span className="text-stone-500 capitalize">{s.role}</span>
             <span className={s.status === "paired" ? "text-emerald-700" : "text-amber-700"}>{s.status === "paired" ? "Connected" : `Waiting — code ${s.code}`}</span>
-            <button onClick={() => act({ action: "removeScreen", id: s.id })} className="ml-auto px-2.5 py-1 border border-stone-300 rounded-md text-stone-500">Remove</button>
+            <button onClick={() => act({ action: "removeScreen", id: s.id })} className={`${btnSmOutline} ml-auto`}>Remove</button>
           </div>
         ))}
         {state.screens.length === 0 && <p className="text-stone-500">No screens yet.</p>}
       </div>
       <div className="flex flex-wrap gap-2 mt-3">
-        <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Screen name e.g. Bar tablet" className="border border-stone-300 rounded-lg px-3 py-2" />
-        <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className="border border-stone-300 rounded-lg px-3 py-2">
+        <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Screen name e.g. Bar tablet" className={inputCls} />
+        <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className={inputCls}>
           <option value="staff">Staff tablet</option><option value="kitchen">Kitchen</option><option value="pos">POS counter</option><option value="owner">Owner</option>
         </select>
-        <button onClick={() => { act({ action: "addScreen", ...form }); setForm({ name: "", role: "staff" }); }} className="px-3 py-2 bg-stone-900 text-white rounded-lg">Add a screen</button>
+        <button onClick={() => { act({ action: "addScreen", ...form }); setForm({ name: "", role: "staff" }); }} className={btnDark}>Add a screen</button>
       </div>
     </div>
   );
