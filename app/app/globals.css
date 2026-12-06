@@ -1,0 +1,5 @@
+@import "tailwindcss";
+:root { --brand: #b3401e; --accent: #d97706; }
+html { scroll-behavior: smooth; }
+body { font-family: ui-sans-system, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #faf8f5; color: #1c1917; }
+.font-display { font-family: Georgia, "Times New Roman", serif; }
