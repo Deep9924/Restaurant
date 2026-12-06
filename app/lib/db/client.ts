@@ -35,7 +35,7 @@ class Db {
 }
 
 const DDL = `
-CREATE TABLE IF NOT EXISTS restaurants (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, slug TEXT NOT NULL, tagline TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '', timezone TEXT NOT NULL DEFAULT 'America/Regina', currency TEXT NOT NULL DEFAULT 'CAD', primary_color TEXT NOT NULL DEFAULT '#b3401e', accent_color TEXT NOT NULL DEFAULT '#d97706', cover_url TEXT NOT NULL DEFAULT '', review_url TEXT NOT NULL DEFAULT '', gst_bps INTEGER NOT NULL DEFAULT 500, pst_bps INTEGER NOT NULL DEFAULT 600, liquor_bps INTEGER NOT NULL DEFAULT 1000, tip_presets TEXT NOT NULL DEFAULT '[10,15,18,20]', perimeter_lat TEXT NOT NULL DEFAULT '', perimeter_lng TEXT NOT NULL DEFAULT '', perimeter_radius_m INTEGER NOT NULL DEFAULT 100, delivery_json TEXT NOT NULL DEFAULT '{}', split_json TEXT NOT NULL DEFAULT '{}', setup_json TEXT NOT NULL DEFAULT '{}', created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS restaurants (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, slug TEXT NOT NULL, tagline TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '', timezone TEXT NOT NULL DEFAULT 'America/Regina', currency TEXT NOT NULL DEFAULT 'CAD', primary_color TEXT NOT NULL DEFAULT '#b3401e', accent_color TEXT NOT NULL DEFAULT '#d97706', cover_url TEXT NOT NULL DEFAULT '', review_url TEXT NOT NULL DEFAULT '', gst_bps INTEGER NOT NULL DEFAULT 500, pst_bps INTEGER NOT NULL DEFAULT 600, liquor_bps INTEGER NOT NULL DEFAULT 1000, tip_presets TEXT NOT NULL DEFAULT '[10,15,18,20]', perimeter_lat TEXT NOT NULL DEFAULT '', perimeter_lng TEXT NOT NULL DEFAULT '', perimeter_radius_m INTEGER NOT NULL DEFAULT 100, order_review_mode TEXT NOT NULL DEFAULT 'auto', delivery_json TEXT NOT NULL DEFAULT '{}', split_json TEXT NOT NULL DEFAULT '{}', setup_json TEXT NOT NULL DEFAULT '{}', created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS staff_users (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL, pin_hash TEXT NOT NULL, email TEXT, password_hash TEXT, active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS auth_sessions (token TEXT PRIMARY KEY, staff_id INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS stations (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, name TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0);
@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS table_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT,
 CREATE TABLE IF NOT EXISTS session_guests (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id INTEGER NOT NULL, display_name TEXT NOT NULL, device_id TEXT NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS device_scans (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, device_id TEXT NOT NULL, table_id INTEGER NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS blocked_devices (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id INTEGER NOT NULL, device_id TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, session_id INTEGER, kind TEXT NOT NULL DEFAULT 'dinein', status TEXT NOT NULL DEFAULT 'pending', idempotency_key TEXT NOT NULL UNIQUE, guest_name TEXT NOT NULL DEFAULT 'Guest', device_id TEXT, subtotal_cents INTEGER NOT NULL DEFAULT 0, gst_cents INTEGER NOT NULL DEFAULT 0, pst_cents INTEGER NOT NULL DEFAULT 0, tax_cents INTEGER NOT NULL DEFAULT 0, delivery_fee_cents INTEGER NOT NULL DEFAULT 0, delivery_provider TEXT, delivery_json TEXT NOT NULL DEFAULT '{}', flags_json TEXT NOT NULL DEFAULT '[]', table_label TEXT NOT NULL DEFAULT '', placed_by_staff_id INTEGER, created_at INTEGER NOT NULL, approved_by INTEGER, approved_at INTEGER);
+CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, session_id INTEGER, kind TEXT NOT NULL DEFAULT 'dinein', status TEXT NOT NULL DEFAULT 'pending', idempotency_key TEXT NOT NULL UNIQUE, guest_name TEXT NOT NULL DEFAULT 'Guest', device_id TEXT, subtotal_cents INTEGER NOT NULL DEFAULT 0, gst_cents INTEGER NOT NULL DEFAULT 0, pst_cents INTEGER NOT NULL DEFAULT 0, tax_cents INTEGER NOT NULL DEFAULT 0, delivery_fee_cents INTEGER NOT NULL DEFAULT 0, courier_cost_cents INTEGER NOT NULL DEFAULT 0, delivery_provider TEXT, delivery_json TEXT NOT NULL DEFAULT '{}', flags_json TEXT NOT NULL DEFAULT '[]', table_label TEXT NOT NULL DEFAULT '', placed_by_staff_id INTEGER, created_at INTEGER NOT NULL, approved_by INTEGER, approved_at INTEGER);
 CREATE TABLE IF NOT EXISTS order_items (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL, menu_item_id INTEGER, name_snapshot TEXT NOT NULL, price_snapshot_cents INTEGER NOT NULL, qty INTEGER NOT NULL DEFAULT 1, modifiers_json TEXT NOT NULL DEFAULT '[]', instructions TEXT NOT NULL DEFAULT '', allergen_note TEXT NOT NULL DEFAULT '', station_id INTEGER NOT NULL, is_alcohol INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'queued', moved_flag TEXT);
 CREATE TABLE IF NOT EXISTS waiter_calls (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, session_id INTEGER NOT NULL, table_label TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', created_at INTEGER NOT NULL, ack_by INTEGER);
 CREATE TABLE IF NOT EXISTS payments (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, session_id INTEGER, order_id INTEGER, provider TEXT NOT NULL, amount_cents INTEGER NOT NULL, tip_cents INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL, idempotency_key TEXT NOT NULL UNIQUE, receipt_email TEXT, share_id INTEGER, created_at INTEGER NOT NULL);
@@ -67,6 +67,15 @@ function init() {
   const raw = new DatabaseSync(path.join(dir, "tabletap.db"));
   raw.exec("PRAGMA journal_mode = WAL");
   raw.exec(DDL);
+  // Additive migrations for databases created before these columns existed
+  // (CREATE TABLE IF NOT EXISTS never alters an existing table).
+  const cols = (table: string) => (raw.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+  if (!cols("restaurants").includes("order_review_mode")) {
+    raw.exec("ALTER TABLE restaurants ADD COLUMN order_review_mode TEXT NOT NULL DEFAULT 'auto'");
+  }
+  if (!cols("orders").includes("courier_cost_cents")) {
+    raw.exec("ALTER TABLE orders ADD COLUMN courier_cost_cents INTEGER NOT NULL DEFAULT 0");
+  }
   const db = drizzle(new Db(raw) as never, { schema });
   return db;
 }

@@ -20,14 +20,19 @@ npm run build
 rsync -az -e "ssh -F ~/.ssh/config" .next/standalone/ ampere-a1:/home/ubuntu/tabletap/
 rsync -az -e "ssh -F ~/.ssh/config" .next/static ampere-a1:/home/ubuntu/tabletap/.next/
 ```
-Runs as systemd unit `tabletap` (PORT=3200, HOSTNAME=100.98.140.23, data in `~/tabletap/data`).
+Runs as systemd unit `tabletap` (PORT=3200, HOSTNAME=127.0.0.1 behind nginx,
+data in `~/tabletap/data`). Public: https://ontable.duckdns.org ·
+Tailscale: http://100.98.140.23:3200 (via nginx).
 
 ## Demo logins (Ember & Oak, Regina)
-- Owner: owner@emberandoak.ca / ember2026 — or owner PIN 1001
-- Manager PIN 2002 · Server PIN 3003 · Kitchen PIN 4004
-- Guest demo table: /t/eo7-t5-hd54 (Table 5). Open its session on the Staff screen first.
+Rotated 2026-12-06 when the app went public on DuckDNS — the original seeded
+values (owner password `ember2026`, PINs 1001/2002/3003/4004, guest token
+`eo7-t5-hd54`) are dead and must never be restored.
+- Owner: owner@emberandoak.ca / EmberOak-Maple-7429! — or owner PIN 7319
+- Manager PIN 4826 · Server PIN 9154 · Kitchen PIN 6083
+- Guest demo table: /t/t5-xJzdy7441OZt39iVQ7jx4Q (Table 5). Open its session on the Staff screen first.
 
-⚠️ These are seeded demo credentials for the Tailscale-only demo deployment.
-They are public (they live in `lib/seed.ts` and this README): before any
-real or public deployment, disable seeding and create real staff accounts —
-do not treat the seeded logins as production defaults.
+⚠️ Demo credentials for a demo deployment. `lib/seed.ts` seeds these same
+rotated values and generates fresh high-entropy QR tokens on every seed.
+Before any real restaurant use, create real staff accounts and disable
+seeding — do not treat the demo logins as production defaults.

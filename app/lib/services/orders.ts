@@ -50,8 +50,8 @@ export async function priceCart(restaurantId: number, lines: CartLine[], enforce
 export async function insertOrder(args: {
   restaurant: typeof T.restaurants.$inferSelect; sessionId: number | null; kind: string; guestName: string;
   deviceId?: string | null; idempotencyKey: string; lines: CartLine[]; flags?: string[]; tableLabel?: string;
-  deliveryFeeCents?: number; deliveryProvider?: string | null; deliveryJson?: string; placedByStaffId?: number | null;
-  autoApproveBy?: number | null; enforceRequired?: boolean;
+  deliveryFeeCents?: number; courierCostCents?: number; deliveryProvider?: string | null; deliveryJson?: string; placedByStaffId?: number | null;
+  autoApproveBy?: number | null; autoAccept?: boolean; enforceRequired?: boolean;
 }) {
   const db = getDb();
   const existing = await db.select().from(T.orders).where(eq(T.orders.idempotencyKey, args.idempotencyKey)).limit(1);
@@ -64,13 +64,16 @@ export async function insertOrder(args: {
   try {
     [order] = await db.insert(T.orders).values({
       restaurantId: args.restaurant.id, sessionId: args.sessionId, kind: args.kind,
-      status: args.autoApproveBy ? "in_kitchen" : "pending",
+      // autoAccept (orderReviewMode=auto) fires the order straight to the
+      // kitchen with no approver; autoApproveBy is a staff member approving
+      // (POS/manual orders). Otherwise the order waits as pending.
+      status: args.autoApproveBy || args.autoAccept ? "in_kitchen" : "pending",
       idempotencyKey: args.idempotencyKey, guestName: args.guestName, deviceId: args.deviceId ?? null,
       subtotalCents: subtotal, gstCents: tax.gstCents, pstCents: tax.pstCents, taxCents: tax.taxCents,
-      deliveryFeeCents: args.deliveryFeeCents ?? 0, deliveryProvider: args.deliveryProvider ?? null,
+      deliveryFeeCents: args.deliveryFeeCents ?? 0, courierCostCents: args.courierCostCents ?? 0, deliveryProvider: args.deliveryProvider ?? null,
       deliveryJson: args.deliveryJson ?? "{}", flagsJson: JSON.stringify(args.flags ?? []),
       tableLabel: args.tableLabel ?? "", placedByStaffId: args.placedByStaffId ?? null,
-      createdAt: now(), approvedBy: args.autoApproveBy ?? null, approvedAt: args.autoApproveBy ? now() : null,
+      createdAt: now(), approvedBy: args.autoApproveBy ?? null, approvedAt: args.autoApproveBy || args.autoAccept ? now() : null,
     }).returning();
   } catch (e) {
     // Concurrent double-submit: the unique idempotency key lost the race.

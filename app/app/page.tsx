@@ -3,7 +3,7 @@ import { cardCls } from "@/components/shared/primitives";
 import { IconChevronRight } from "@/components/shared/icons";
 
 const screens = [
-  { href: "/t/eo7-t5-hd54", name: "Guest — Table 5", desc: "What a guest sees after scanning the table QR. Staff must open Table 5's session first (Staff screen) before ordering works." },
+  { href: "/t/t5-xJzdy7441OZt39iVQ7jx4Q", name: "Guest — Table 5", desc: "What a guest sees after scanning the table QR. Staff must open Table 5's session first (Staff screen) before ordering works." },
   { href: "/staff", name: "Staff tablet", desc: "Floor view, sessions, order approvals, waiter calls. PIN sign-in." },
   { href: "/kitchen", name: "Kitchen display", desc: "Orders by station, timers, bump. PIN sign-in." },
   { href: "/pos", name: "POS counter", desc: "Staff-built orders for the counter or a table. PIN sign-in." },

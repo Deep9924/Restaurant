@@ -58,11 +58,23 @@ export async function getStaffView(staff: StaffSafe, stationFilter: string | nul
       shares: sessionShares,
     });
   }
+  // Staff-only courier detail for website delivery orders: which courier
+  // won the routing and its tracking token. Guests never see this.
+  const courierOf = (o: typeof T.orders.$inferSelect) => {
+    if (o.kind !== "web-delivery") return null;
+    const dj = J<Record<string, unknown>>(o.deliveryJson, {});
+    return {
+      label: (dj.chosenLabel as string) ?? o.deliveryProvider ?? null,
+      status: (dj.courierStatus as string) ?? null,
+      trackingToken: (dj.trackingToken as string) ?? null,
+      etaMin: (dj.etaMin as number) ?? null,
+    };
+  };
   const pendingOrdersRaw = await db.select().from(T.orders).where(eq(T.orders.status, "pending")).orderBy(T.orders.id);
   const pendingOrders = [];
   for (const o of pendingOrdersRaw) {
     const items = await db.select().from(T.orderItems).where(eq(T.orderItems.orderId, o.id));
-    pendingOrders.push({ ...o, flags: J<string[]>(o.flagsJson, []), items: items.map((i) => ({ ...i, modifiers: J(i.modifiersJson, []) })) });
+    pendingOrders.push({ ...o, flags: J<string[]>(o.flagsJson, []), courier: courierOf(o), items: items.map((i) => ({ ...i, modifiers: J(i.modifiersJson, []) })) });
   }
   const callsRaw = await db.select().from(T.waiterCalls).where(inArray(T.waiterCalls.status, ["open", "acknowledged"])).orderBy(T.waiterCalls.id);
   // KDS: approved orders' items, grouped by station
@@ -72,7 +84,7 @@ export async function getStaffView(staff: StaffSafe, stationFilter: string | nul
     let items = await db.select().from(T.orderItems).where(eq(T.orderItems.orderId, o.id));
     if (stationFilter) items = items.filter((i) => String(i.stationId) === stationFilter);
     if (!items.length) continue;
-    kds.push({ orderId: o.id, kind: o.kind, tableLabel: o.tableLabel, guestName: o.guestName, status: o.status, createdAt: o.createdAt, approvedAt: o.approvedAt, items: items.map((i) => ({ ...i, modifiers: J(i.modifiersJson, []) })) });
+    kds.push({ orderId: o.id, kind: o.kind, tableLabel: o.tableLabel, guestName: o.guestName, status: o.status, createdAt: o.createdAt, approvedAt: o.approvedAt, courier: courierOf(o), items: items.map((i) => ({ ...i, modifiers: J(i.modifiersJson, []) })) });
   }
   const stations = await db.select().from(T.stations).where(eq(T.stations.restaurantId, r.id)).orderBy(T.stations.sortOrder);
   const pendingCash = await db.select().from(T.payments).where(eq(T.payments.status, "pending_cash"));
@@ -172,6 +184,30 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
           await audit(r.id, actor, "payment.refund_auto", "payment", p.id, `web order ${orderId} rejected`);
         }
       }
+    }
+    return ok({ ok: true });
+  }
+
+  if (action === "voidOrder") {
+    // Auto-review mode sends orders straight to the kitchen; voiding is the
+    // staff escape hatch before the food is done. A prepaid (website) order
+    // refunds through the same path as a rejection. Dine-in orders simply
+    // drop off the session bill (the bill only counts live statuses).
+    const orderId = Number(body.orderId);
+    const order = (await db.select().from(T.orders).where(eq(T.orders.id, orderId)).limit(1))[0];
+    if (!order) return fail(404, "Order not found");
+    if (order.status !== "in_kitchen") return fail(400, "Only an order still in the kitchen can be voided");
+    if (order.sessionId) {
+      const sess = (await db.select().from(T.tableSessions).where(eq(T.tableSessions.id, order.sessionId)).limit(1))[0];
+      if (sess?.status === "paid") return fail(400, "That table has already paid — see a manager about a refund instead");
+    }
+    await db.update(T.orders).set({ status: "cancelled" }).where(eq(T.orders.id, orderId));
+    await audit(r.id, actor, "order.void", "order", orderId, String(body.reason ?? ""));
+    const pays = await db.select().from(T.payments)
+      .where(and(eq(T.payments.orderId, orderId), eq(T.payments.status, "succeeded")));
+    for (const p of pays) {
+      await db.update(T.payments).set({ status: "refunded" }).where(eq(T.payments.id, p.id));
+      await audit(r.id, actor, "payment.refund_void", "payment", p.id, `order ${orderId} voided`);
     }
     return ok({ ok: true });
   }

@@ -1,16 +1,36 @@
 // Simulated courier quotes — clearly labelled simulated in the UI. No real provider accounts exist.
+export type DeliveryFeeMode = "pass" | "flat" | "absorb";
 export interface DeliverySettings {
   providers: { drive: { on: boolean; feeCents: number }; uber: { on: boolean }; skip: { on: boolean; feeCents: number } };
   routingMode: "cheapest" | "fastest" | "preferred";
   preferredProvider?: string;
-  feePayer: "guest" | "split" | "restaurant";
+  // How the courier cost is shared with the guest (owner setting):
+  //  pass   — guest pays the full courier quote
+  //  flat   — guest pays one flat amount; the restaurant covers the rest
+  //           (and keeps the difference when the quote comes in lower)
+  //  absorb — free delivery for the guest; the restaurant pays it all
+  feeMode: DeliveryFeeMode;
+  flatFeeCents: number;
+  // Optional: delivery is free once the food subtotal reaches this amount
+  // (only applies to pass/flat). null = no threshold.
+  freeOverCents: number | null;
   radiusKm: number;
   prepPaddingMin: number;
 }
 export const defaultDelivery = (): DeliverySettings => ({
   providers: { drive: { on: true, feeCents: 850 }, uber: { on: true }, skip: { on: true, feeCents: 795 } },
-  routingMode: "cheapest", feePayer: "guest", radiusKm: 8, prepPaddingMin: 10,
+  routingMode: "cheapest", feeMode: "pass", flatFeeCents: 499, freeOverCents: null, radiusKm: 8, prepPaddingMin: 10,
 });
+// What the guest is charged for delivery, given the winning courier quote
+// and the food subtotal. The restaurant's true cost is always the quote;
+// the difference is the restaurant's absorbed amount (negative in flat mode
+// when the quote is below the flat fee — the restaurant keeps it).
+export function guestFeeFor(quoteFeeCents: number, subtotalCents: number, s: DeliverySettings): number {
+  if (s.feeMode === "absorb") return 0;
+  if (s.freeOverCents !== null && s.freeOverCents !== undefined && subtotalCents >= s.freeOverCents) return 0;
+  if (s.feeMode === "flat") return s.flatFeeCents;
+  return quoteFeeCents;
+}
 export interface Quote { provider: string; label: string; feeCents: number; etaMin: number; available: boolean }
 export function simulatedQuotes(distanceKm: number, s: DeliverySettings): Quote[] {
   const q: Quote[] = [];

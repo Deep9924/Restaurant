@@ -1,30 +1,33 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { webApi } from "@/lib/client/api";
-import type { MenuCategory, WebQuote } from "@/lib/client/types";
+import type { MenuCategory, WebFeeQuote } from "@/lib/client/types";
 import { money } from "@/components/shared/format";
 import { cardCls, inputCls } from "@/components/shared/primitives";
 import { QtyStepper } from "@/components/shared/QtyStepper";
+import { AddressAutocomplete, type PickedAddress } from "@/components/shared/AddressAutocomplete";
 import { IconCheck } from "@/components/shared/icons";
 
-type QuoteState = { distanceKm: number; quotes: WebQuote[]; chosen: WebQuote | null };
-type PlacedOrder = { id: number; status: string; totalCents: number; delivery?: Record<string, unknown>; accessKey?: string };
+type PlacedOrder = { id: number; status: string; totalCents: number; delivery?: { courierStatus?: string; etaMin?: number }; accessKey?: string };
+type RestaurantInfo = { name: string; primaryColor: string; coverUrl: string; tagline: string; address?: string; orderReviewMode?: string; geo?: { lat: number; lng: number } | null };
 
 export default function WebOrderPage() {
   const [menu, setMenu] = useState<MenuCategory[]>([]);
-  const [restaurant, setRestaurant] = useState<{ name: string; primaryColor: string; coverUrl: string; tagline: string } | null>(null);
+  const [restaurant, setRestaurant] = useState<RestaurantInfo | null>(null);
   const [cart, setCart] = useState<{ itemId: number; qty: number }[]>([]);
   const [mode, setMode] = useState<"pickup" | "delivery">("pickup");
   const [address, setAddress] = useState("");
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [name, setName] = useState("");
-  const [quote, setQuote] = useState<QuoteState | null>(null);
+  const [fee, setFee] = useState<WebFeeQuote | null>(null);
   const [placed, setPlaced] = useState<PlacedOrder | null>(null);
   const [status, setStatus] = useState<string>("");
   const [msg, setMsg] = useState("");
+  const feeSeq = useRef(0);
 
   const load = useCallback(async () => {
     const { data } = await webApi.load();
-    if (data) { const d = data as unknown as { menu: MenuCategory[]; restaurant: typeof restaurant }; setMenu(d.menu); setRestaurant(d.restaurant); }
+    if (data) { const d = data as unknown as { menu: MenuCategory[]; restaurant: RestaurantInfo }; setMenu(d.menu); setRestaurant(d.restaurant); }
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -44,17 +47,37 @@ export default function WebOrderPage() {
   const flat = menu.flatMap((c) => c.items);
   const subtotal = cart.reduce((a, l) => a + (flat.find((i) => i.id === l.itemId)?.priceCents ?? 0) * l.qty, 0);
 
-  const getQuote = async () => {
-    setMsg("");
-    const { ok, data } = await webApi.post({ action: "quote", address });
-    if (!ok) { setMsg((data as { error?: string }).error ?? "Could not quote that address"); return; }
-    setQuote(data as unknown as QuoteState);
+  // The courier is chosen on the server, automatically — the guest only
+  // ever sees the resulting delivery fee and ETA, never a provider or a
+  // quotes table. The fee is re-checked silently as the address or cart
+  // changes; the server recomputes it for real at checkout.
+  useEffect(() => {
+    if (mode !== "delivery" || address.trim().length < 4) { setFee(null); return; }
+    const seq = ++feeSeq.current;
+    const t = setTimeout(async () => {
+      const { ok, data } = await webApi.post({
+        action: "quote", address,
+        ...(coords ? { lat: coords.lat, lng: coords.lng } : {}),
+        subtotalCents: subtotal,
+      });
+      if (seq === feeSeq.current && ok) setFee(data as unknown as WebFeeQuote);
+    }, 500);
+    return () => clearTimeout(t);
+  }, [mode, address, coords, subtotal]);
+
+  const pickAddress = (p: PickedAddress) => {
+    setAddress(p.address);
+    setCoords({ lat: p.lat, lng: p.lng });
   };
+
+  const deliveryFeeCents = mode === "delivery" && fee?.available ? fee.deliveryFeeCents ?? 0 : 0;
+  const deliveryBlocked = mode === "delivery" && fee !== null && !fee.available;
 
   const place = async () => {
     setMsg("");
     const { ok, data } = await webApi.post({
       action: "order", mode, address, guestName: name || "Website guest",
+      ...(coords ? { lat: coords.lat, lng: coords.lng } : {}),
       idempotencyKey: `web-${Date.now()}`, cardToken: "ok",
       items: cart.map((l) => ({ itemId: l.itemId, qty: l.qty, modifierIds: [] })),
     });
@@ -130,6 +153,12 @@ export default function WebOrderPage() {
                   <span className="w-[70px] text-right tabular-nums font-medium">{money((i?.priceCents ?? 0) * l.qty)}</span>
                 </div> ); })}
               {cart.length > 0 && <div className="flex justify-between border-t border-stone-100 mt-1 pt-2 font-semibold"><span>Subtotal</span><span className="tabular-nums">{money(subtotal)}</span></div>}
+              {mode === "delivery" && cart.length > 0 && fee?.available && (
+                <div className="flex justify-between pt-1 text-stone-600">
+                  <span>Delivery{fee.etaMin ? ` · about ${fee.etaMin} min` : ""}</span>
+                  <span className="tabular-nums font-medium">{deliveryFeeCents === 0 ? "Free" : money(deliveryFeeCents)}</span>
+                </div>
+              )}
             </div>
             <div className="flex bg-stone-200/60 rounded-xl p-1 mt-4">
               <button onClick={() => setMode("pickup")} className={`flex-1 min-h-10 rounded-lg text-sm transition duration-150 ${mode === "pickup" ? "bg-white shadow-sm font-semibold" : "text-stone-600 font-medium"}`}>Pickup</button>
@@ -138,32 +167,23 @@ export default function WebOrderPage() {
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" className={`${inputCls} mt-3`} />
             {mode === "delivery" && (
               <div className="mt-3">
-                <div className="flex gap-2">
-                  <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Delivery address" className={`${inputCls} flex-1`} />
-                  <button onClick={getQuote} className="min-h-11 px-4 border border-stone-300 rounded-xl text-sm font-medium bg-white transition duration-150 hover:border-stone-400 active:scale-[0.97] shrink-0">Get quotes</button>
-                </div>
-                {quote && (
-                  <div className="mt-3 text-sm grid gap-2 animate-rise">
-                    <p className="text-stone-500">About {quote.distanceKm} km away. Courier quotes (simulated):</p>
-                    {quote.quotes.map((q) => {
-                      const chosen = quote.chosen?.provider === q.provider;
-                      return (
-                        <div key={q.provider} className={`flex justify-between items-center border rounded-xl px-3.5 py-2.5 ${chosen ? "border-emerald-600 bg-emerald-50" : "border-stone-200"}`}>
-                          <span className="font-medium inline-flex items-center gap-1.5">{q.label}{chosen && <IconCheck className="w-4 h-4 text-emerald-700" />}</span>
-                          <span className="tabular-nums">{q.available ? `${money(q.feeCents)} · ~${q.etaMin} min` : "Not available"}{chosen ? " · chosen" : ""}</span>
-                        </div>
-                      );
-                    })}
-                    {!quote.chosen && <p className="text-red-700">No courier covers this address — pickup is still available.</p>}
-                  </div>
-                )}
+                <AddressAutocomplete
+                  value={address}
+                  onChange={(v) => { setAddress(v); setCoords(null); }}
+                  onPick={pickAddress}
+                  biasLat={restaurant.geo?.lat} biasLng={restaurant.geo?.lng}
+                  localityHint={restaurant.address?.split(",")[1]?.trim()}
+                  placeholder="Delivery address — start typing"
+                />
+                {deliveryBlocked && <p className="text-sm text-red-700 mt-2">Delivery isn&rsquo;t available to that address — pickup is still available.</p>}
+                {fee?.available && fee.distanceKm > 0 && <p className="text-xs text-stone-400 mt-1.5">About {fee.distanceKm} km away. We arrange the courier for you.</p>}
               </div>
             )}
-            <button disabled={!cart.length || (mode === "delivery" && !quote?.chosen)} onClick={place}
+            <button disabled={!cart.length || (mode === "delivery" && (!fee?.available || deliveryBlocked))} onClick={place}
               className="btn-brand w-full mt-4 min-h-12 rounded-xl text-white font-semibold transition duration-150 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100" style={{ background: brand }}>
-              Place order · {money(subtotal)} + tax{mode === "delivery" && quote?.chosen ? ` + ${money(quote.chosen.feeCents)} delivery` : ""}
+              Place order · {money(subtotal + deliveryFeeCents)} + tax
             </button>
-            <p className="text-xs text-stone-400 mt-2.5">Payment is simulated in this phase. The kitchen confirms every order before it is made.</p>
+            <p className="text-xs text-stone-400 mt-2.5">Payment is simulated in this phase. {restaurant.orderReviewMode === "manual" ? "The restaurant reviews each order before it is made." : "Your order goes straight to the kitchen."}</p>
           </section>
         </>
       )}

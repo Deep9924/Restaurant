@@ -6,7 +6,7 @@ import { now, dayStartInTimezone } from "@/lib/core/time";
 import { pinHash, pinMatches, qrTokenFor, pairingCode } from "@/lib/core/crypto";
 import { numInRange } from "@/lib/core/validation";
 import { ok, fail, type SvcResult } from "@/lib/api/respond";
-import { getRestaurant } from "@/lib/services/restaurants";
+import { getRestaurant, deliverySettingsFor } from "@/lib/services/restaurants";
 import { menuFull } from "@/lib/services/menu";
 import { audit } from "@/lib/services/audit";
 import type { StaffSafe } from "@/lib/services/auth";
@@ -36,6 +36,16 @@ export async function getOwnerView() {
   const tipsCents = todaysPays.reduce((a, p) => a + p.tipCents, 0);
   const byKind: Record<string, number> = {};
   for (const o of todaysOrders) byKind[o.kind] = (byKind[o.kind] ?? 0) + 1;
+  // Delivery economics for the day: what couriers actually cost, what
+  // guests were charged, and what the restaurant absorbed (negative when a
+  // flat fee came in above the quote — the restaurant kept the difference).
+  const todaysDelivery = todaysOrders.filter((o) => o.kind === "web-delivery" && !["rejected", "cancelled"].includes(o.status));
+  const deliveryReport = {
+    orders: todaysDelivery.length,
+    courierCostCents: todaysDelivery.reduce((a, o) => a + o.courierCostCents, 0),
+    chargedCents: todaysDelivery.reduce((a, o) => a + o.deliveryFeeCents, 0),
+    absorbedCents: todaysDelivery.reduce((a, o) => a + (o.courierCostCents - o.deliveryFeeCents), 0),
+  };
   const rewardsIssued = (await db.select().from(T.rewards)).length;
   const auditRows = await db.select().from(T.auditLog).where(eq(T.auditLog.restaurantId, r.id)).orderBy(T.auditLog.id).limit(50);
   const setup = J<Record<string, boolean>>(r.setupJson, {});
@@ -47,9 +57,9 @@ export async function getOwnerView() {
     testRun: todaysPays.length > 0 || Boolean(setup.testRun), goLive: Boolean(setup.goLive),
   };
   return {
-    restaurant: { ...r, tipPresets: J(r.tipPresets, [10, 15, 18, 20]), delivery: J(r.deliveryJson, {}), split: J(r.splitJson, { allowed: true }) },
+    restaurant: { ...r, tipPresets: J(r.tipPresets, [10, 15, 18, 20]), delivery: deliverySettingsFor(r), split: J(r.splitJson, { allowed: true }) },
     menu, tables, staff: staffRows, screens: scr, stations,
-    report: { ordersToday: todaysOrders.length, salesCents, tipsCents, paymentsToday: todaysPays.length, byKind, rewardsIssued },
+    report: { ordersToday: todaysOrders.length, salesCents, tipsCents, paymentsToday: todaysPays.length, byKind, rewardsIssued, delivery: deliveryReport },
     setup: setupDerived, audit: auditRows.slice(-20).reverse(),
   };
 }
@@ -83,6 +93,12 @@ export async function ownerAction(staff: StaffSafe, body: Record<string, unknown
         return fail(400, "Tip presets must be percentages between 0 and 100");
       }
       patch.tipPresets = JSON.stringify(presets);
+    }
+    if (body.orderReviewMode !== undefined) {
+      if (!["auto", "manual"].includes(String(body.orderReviewMode))) {
+        return fail(400, "Order review mode must be auto or manual");
+      }
+      patch.orderReviewMode = String(body.orderReviewMode);
     }
     if (body.delivery) patch.deliveryJson = JSON.stringify(body.delivery);
     if (body.split) patch.splitJson = JSON.stringify(body.split);

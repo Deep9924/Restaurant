@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { X } from "lucide-react";
+import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import { money } from "@/components/shared/format";
 import { inputCls, labelCls } from "@/components/shared/primitives";
 import { QtyStepper } from "@/components/shared/QtyStepper";
@@ -8,7 +9,8 @@ import type { GuestCartLine } from "@/lib/client/types";
 
 /* The one review step between the menu and the kitchen: every line can be
    adjusted (stepper, minus at 1 removes) or re-opened to fix its options,
-   the guest's name is asked here — once, remembered — and Send lives here. */
+   the guest's name is asked here — once, remembered — and Send lives here.
+   Swipe down to dismiss (vaul drawer), like the item sheet. */
 export function CartSheet({ cart, cartTotal, name, nameError, brand, onName, onQty, onEdit, onSubmit, onClose }: {
   cart: GuestCartLine[]; cartTotal: number;
   name: string; nameError: boolean; brand: string;
@@ -21,13 +23,20 @@ export function CartSheet({ cart, cartTotal, name, nameError, brand, onName, onQ
   const nameRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (nameError) nameRef.current?.focus(); }, [nameError]);
   return (
-    <Sheet open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <SheetContent side="bottom" className="mx-auto max-h-[90dvh] w-full max-w-md gap-0 overflow-hidden rounded-t-3xl p-0">
-        <SheetTitle className="sr-only">Review your order</SheetTitle>
-        <SheetDescription className="sr-only">Check your items, then send the order to the kitchen.</SheetDescription>
-        <div className="flex-1 min-h-0 overflow-y-auto p-5">
+    <Drawer open onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DrawerContent className="mx-auto max-h-[92dvh] w-full max-w-md overflow-hidden rounded-t-3xl">
+        <DrawerTitle className="sr-only">Review your order</DrawerTitle>
+        <DrawerDescription className="sr-only">Check your items, then send the order to the kitchen.</DrawerDescription>
+        <div className="shrink-0 flex items-start justify-between px-5 pt-5 pb-1">
           <h3 className="font-display text-[24px] leading-tight">Your order</h3>
-          <div className="grid gap-1 mt-3">
+          <DrawerClose asChild>
+            <button aria-label="Close" className="flex h-11 w-11 -mr-2 -mt-1.5 items-center justify-center rounded-full bg-stone-100 text-stone-600 transition duration-150 active:scale-95">
+              <X className="h-5 w-5" />
+            </button>
+          </DrawerClose>
+        </div>
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-5">
+          <div className="grid gap-1 mt-1">
             {cart.map((l) => (
               <div key={l.key} className="flex items-center gap-2.5 py-2 border-b border-stone-100 last:border-0">
                 <button type="button" onClick={() => onEdit(l)} className="flex-1 min-w-0 text-left py-1" aria-label={`Edit ${l.name}`}>
@@ -44,7 +53,7 @@ export function CartSheet({ cart, cartTotal, name, nameError, brand, onName, onQ
           </div>
           <div className="mt-4">
             <label className={labelCls} htmlFor="cart-name">Your name <span className="font-normal text-stone-400">— so the table can see who ordered what</span></label>
-            <input id="cart-name" ref={nameRef} value={name} onChange={(e) => onName(e.target.value)} placeholder="e.g. Alex"
+            <input data-vaul-no-drag id="cart-name" ref={nameRef} value={name} onChange={(e) => onName(e.target.value)} placeholder="e.g. Alex"
               className={`${inputCls} ${nameError ? "!border-red-400" : ""}`} />
             {nameError && <p className="text-[13px] text-red-700 mt-1.5">Add your name so staff know whose food is whose.</p>}
           </div>
@@ -55,7 +64,7 @@ export function CartSheet({ cart, cartTotal, name, nameError, brand, onName, onQ
             Send order · {money(cartTotal)}
           </button>
         </div>
-      </SheetContent>
-    </Sheet>
+      </DrawerContent>
+    </Drawer>
   );
 }

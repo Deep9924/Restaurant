@@ -3,7 +3,7 @@ import { elapsed, timerClass } from "@/components/shared/format";
 import { IconAlert, IconCheck, IconClock } from "@/components/shared/icons";
 import type { KdsOrder } from "@/lib/client/types";
 
-export function KdsOrderCard({ order: o, onBump, onBumpAll }: { order: KdsOrder; onBump: (itemId: number) => void; onBumpAll: (order: KdsOrder) => void }) {
+export function KdsOrderCard({ order: o, onBump, onBumpAll, onVoid }: { order: KdsOrder; onBump: (itemId: number) => void; onBumpAll: (order: KdsOrder) => void; onVoid?: (order: KdsOrder) => void }) {
   const queuedCount = o.items.filter((i) => i.status === "queued").length;
   return (
     <article className="bg-[#221a15] border border-white/10 rounded-2xl p-4 shadow-[0_2px_8px_rgba(0,0,0,0.35)]">
@@ -16,7 +16,13 @@ export function KdsOrderCard({ order: o, onBump, onBumpAll }: { order: KdsOrder;
         {queuedCount > 1 && (
           <button onClick={() => onBumpAll(o)} className="min-h-11 px-4 bg-emerald-600 text-white rounded-xl text-sm font-semibold shrink-0 transition duration-150 hover:bg-emerald-500 active:bg-emerald-700 active:scale-[0.97]">All done</button>
         )}
+        {onVoid && o.status === "in_kitchen" && (
+          <button onClick={() => onVoid(o)} className="min-h-11 px-4 border border-red-400/50 text-red-300 rounded-xl text-sm font-semibold shrink-0 transition duration-150 hover:bg-red-500/10 active:scale-[0.97]">Void</button>
+        )}
       </div>
+      {o.courier?.label && (
+        <p className="text-sm text-stone-400 mt-2">Courier: <span className="text-stone-200 font-medium">{o.courier.label}</span>{o.courier.status ? ` · ${o.courier.status}` : ""}{o.courier.trackingToken ? ` · tracking ${o.courier.trackingToken}` : ""}</p>
+      )}
       <ul className="mt-3.5 grid gap-2">
         {o.items.map((i) => (
           <li key={i.id} className={`flex gap-3 items-start rounded-xl px-3.5 py-3 transition duration-150 ${i.status === "done" ? "bg-white/[0.03] text-stone-500" : "bg-white/[0.06]"}`}>

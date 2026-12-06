@@ -171,7 +171,7 @@ export default function GuestPage() {
       items: cart.map((l) => ({ itemId: l.itemId, qty: l.qty, modifierIds: l.modifierIds, instructions: l.instructions, allergenNote: l.allergenNote })),
     });
     if (!ok) { notifyError((data as { error?: string }).error ?? "Order could not be sent", "order-fail"); return; }
-    setCart([]); setCartOpen(false); notifySuccess("Order sent — waiting for staff to confirm it.", "order-placed"); setView("orders"); load();
+    setCart([]); setCartOpen(false); notifySuccess(state?.restaurant.orderReviewMode === "manual" ? "Order sent — waiting for staff to confirm it." : "Order sent — the kitchen has it.", "order-placed"); setView("orders"); load();
   };
 
   const callWaiter = async (reason: string) => {

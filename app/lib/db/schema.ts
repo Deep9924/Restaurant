@@ -19,6 +19,7 @@ export const restaurants = sqliteTable("restaurants", {
   perimeterLat: text("perimeter_lat").notNull().default(""),
   perimeterLng: text("perimeter_lng").notNull().default(""),
   perimeterRadiusM: integer("perimeter_radius_m").notNull().default(100),
+  orderReviewMode: text("order_review_mode").notNull().default("auto"), // auto | manual
   deliveryJson: text("delivery_json").notNull().default("{}"),
   splitJson: text("split_json").notNull().default("{}"),
   setupJson: text("setup_json").notNull().default("{}"),
@@ -161,7 +162,8 @@ export const orders = sqliteTable("orders", {
   gstCents: integer("gst_cents").notNull().default(0),
   pstCents: integer("pst_cents").notNull().default(0),
   taxCents: integer("tax_cents").notNull().default(0),
-  deliveryFeeCents: integer("delivery_fee_cents").notNull().default(0),
+  deliveryFeeCents: integer("delivery_fee_cents").notNull().default(0), // what the guest was charged
+  courierCostCents: integer("courier_cost_cents").notNull().default(0), // what the courier actually cost the restaurant
   deliveryProvider: text("delivery_provider"),
   deliveryJson: text("delivery_json").notNull().default("{}"),
   flagsJson: text("flags_json").notNull().default("[]"),

@@ -17,7 +17,7 @@ export interface GuestCartLine {
   modifierIds: number[]; modifierNames: string[]; instructions: string; allergenNote: string;
 }
 export interface GuestState {
-  restaurant: { name: string; tagline: string; address: string; primaryColor: string; accentColor: string; coverUrl: string; reviewUrl: string; tipPresets: number[] };
+  restaurant: { name: string; tagline: string; address: string; primaryColor: string; accentColor: string; coverUrl: string; reviewUrl: string; tipPresets: number[]; orderReviewMode?: string };
   tableLabel: string; menu: MenuCategory[]; splitAllowed: boolean;
   session: { id: number; status: string; openedAt: number } | null;
   myOrders?: { id: number; status: string; createdAt: number; totalCents: number }[];
@@ -34,13 +34,14 @@ export interface FloorEntry {
   dueCents: number; needsClearing: boolean; openedAt: number | null;
   shares: { id: number; label: string; amountCents: number; status: string }[];
 }
+export interface CourierInfo { label: string | null; status: string | null; trackingToken: string | null; etaMin: number | null }
 export interface PendingOrder {
   id: number; guestName: string; deviceId: string | null; tableLabel: string; kind: string; sessionId: number | null;
-  subtotalCents: number; taxCents: number; flags: string[]; createdAt: number;
+  subtotalCents: number; taxCents: number; flags: string[]; createdAt: number; courier?: CourierInfo | null;
   items: { id: number; nameSnapshot: string; qty: number; instructions: string; allergenNote: string; modifiers: { name: string }[] }[];
 }
 export interface KdsItem { id: number; nameSnapshot: string; qty: number; status: string; instructions: string; allergenNote: string; movedFlag: string | null; modifiers: { name: string }[] }
-export interface KdsOrder { orderId: number; kind: string; tableLabel: string; guestName: string; status: string; createdAt: number; approvedAt: number | null; items: KdsItem[] }
+export interface KdsOrder { orderId: number; kind: string; tableLabel: string; guestName: string; status: string; createdAt: number; approvedAt: number | null; courier?: CourierInfo | null; items: KdsItem[] }
 export interface StaffState {
   staff: { id?: number; name: string; role: string };
   restaurant: { name: string; primaryColor: string; accentColor: string };
@@ -58,8 +59,8 @@ export interface OwnerState {
   restaurant: {
     id: number; name: string; tagline: string; address: string; primaryColor: string; accentColor: string;
     coverUrl: string; reviewUrl: string; gstBps: number; pstBps: number; liquorBps: number;
-    perimeterLat: string; perimeterLng: string; perimeterRadiusM: number; tipPresets: number[];
-    delivery: { providers?: { drive?: { on: boolean; feeCents: number }; uber?: { on: boolean }; skip?: { on: boolean; feeCents: number } }; routingMode?: string; feePayer?: string; radiusKm?: number; prepPaddingMin?: number };
+    perimeterLat: string; perimeterLng: string; perimeterRadiusM: number; tipPresets: number[]; orderReviewMode: string;
+    delivery: { providers?: { drive?: { on: boolean; feeCents: number }; uber?: { on: boolean }; skip?: { on: boolean; feeCents: number } }; routingMode?: string; feeMode?: string; flatFeeCents?: number; freeOverCents?: number | null; radiusKm?: number; prepPaddingMin?: number };
     split: { allowed: boolean };
   };
   menu: MenuCategory[];
@@ -67,10 +68,12 @@ export interface OwnerState {
   staff: { id: number; name: string; role: string; email: string | null; active: number }[];
   screens: { id: number; name: string; role: string; code: string; status: string; lastSeenAt: number | null }[];
   stations: { id: number; name: string }[];
-  report: { ordersToday: number; salesCents: number; tipsCents: number; paymentsToday: number; byKind: Record<string, number>; rewardsIssued: number };
+  report: { ordersToday: number; salesCents: number; tipsCents: number; paymentsToday: number; byKind: Record<string, number>; rewardsIssued: number; delivery?: { orders: number; courierCostCents: number; chargedCents: number; absorbedCents: number } };
   setup: Record<string, boolean>;
   audit: { id: number; actor: string; action: string; detail: string; createdAt: number }[];
 }
 
 /* ---- Website ordering ---- */
-export interface WebQuote { provider: string; label: string; feeCents: number; etaMin: number; available: boolean }
+// Guests only ever see the outcome of routing (fee + ETA), never quotes
+// or provider names — routing is invisible by design.
+export interface WebFeeQuote { available: boolean; distanceKm: number; deliveryFeeCents?: number; etaMin?: number }

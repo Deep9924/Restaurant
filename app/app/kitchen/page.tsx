@@ -7,12 +7,14 @@ import type { KdsOrder, StaffState } from "@/lib/client/types";
 import { SkeletonRows } from "@/components/shared/primitives";
 import { PinLogin } from "@/components/shared/PinLogin";
 import { OfflineBanner } from "@/components/shared/OfflineBanner";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { KitchenBoard } from "@/components/kitchen/KitchenBoard";
 
 export default function KitchenPage() {
   const [staff, setStaff] = useState<{ name: string; role: string } | null>(null);
   const [state, setState] = useState<StaffState | null>(null);
   const [station, setStation] = useState<string>("");
+  const [voidTarget, setVoidTarget] = useState<KdsOrder | null>(null);
   const [, setTick] = useState(0);
 
   const load = useCallback(async () => {
@@ -35,10 +37,23 @@ export default function KitchenPage() {
     load();
   };
 
+  // Voiding is the escape hatch for orders that fired straight to the
+  // kitchen in auto-review mode. Kitchen sign-ins can't void (the server
+  // enforces the same rule) — the button simply isn't offered to them.
+  const canVoid = staff.role !== "kitchen";
   return (
     <main className="min-h-screen bg-[#171210] text-stone-50">
       <OfflineBanner />
-      <KitchenBoard state={state} station={station} staffName={staff.name} onStation={setStation} onBump={bump} onBumpAll={bumpAll} />
+      <KitchenBoard state={state} station={station} staffName={staff.name} onStation={setStation} onBump={bump} onBumpAll={bumpAll} onVoid={canVoid ? setVoidTarget : undefined} />
+      <ConfirmDialog
+        open={voidTarget !== null}
+        title="Void this order?"
+        description={voidTarget ? `${voidTarget.tableLabel || "Order"} — ${voidTarget.guestName}. It leaves the kitchen board and the bill. A paid website order is refunded automatically.` : undefined}
+        confirmLabel="Void order"
+        danger
+        onClose={() => setVoidTarget(null)}
+        onConfirm={async () => { if (voidTarget) await staffPost({ action: "voidOrder", orderId: voidTarget.orderId }, "Void order"); setVoidTarget(null); load(); }}
+      />
     </main>
   );
 }

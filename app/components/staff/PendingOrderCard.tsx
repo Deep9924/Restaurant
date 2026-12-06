@@ -42,6 +42,9 @@ function PendingOrderCard({ order: o, act, onBlock }: {
           </li>
         ))}
       </ul>
+      {o.courier?.label && (
+        <p className="text-stone-500 mt-2">Courier: <span className="font-medium text-stone-700">{o.courier.label}</span>{o.courier.status ? ` · ${o.courier.status}` : ""}{o.courier.trackingToken ? ` · tracking ${o.courier.trackingToken}` : ""}</p>
+      )}
       {o.flags.length > 0 && (
         <div className="flex flex-wrap gap-1.5 mt-2.5">
           {o.flags.map((f) => <span key={f} className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-900 bg-amber-100 border border-amber-200 rounded-full px-2.5 py-1"><IconAlert className="w-3.5 h-3.5" />{f}</span>)}

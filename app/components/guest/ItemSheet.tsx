@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
-import { Check } from "lucide-react";
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { Check, X } from "lucide-react";
+import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import { money } from "@/components/shared/format";
 import { inputCls } from "@/components/shared/primitives";
 import { QtyStepper } from "@/components/shared/QtyStepper";
@@ -51,15 +51,41 @@ export function ItemSheet({ item, brand, canOrder, initial, onClose, onAdd, onSa
     instructions: [...chips, notes.trim()].filter(Boolean).join("; "), allergenNote: allergen,
   });
   return (
-    <Sheet open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <SheetContent side="bottom" className="mx-auto max-h-[90dvh] w-full max-w-md gap-0 overflow-hidden rounded-t-3xl p-0">
-        <SheetTitle className="sr-only">{item.name}</SheetTitle>
-        <SheetDescription className="sr-only">{item.description}</SheetDescription>
-        <div className="flex-1 min-h-0 overflow-y-auto">
-          <div className="relative">
-            {item.photoUrl && <img src={item.photoUrl} alt={item.name} className="w-full h-56 object-cover" />}
-            <span className="absolute top-3 left-1/2 -translate-x-1/2 w-10 h-1.5 rounded-full bg-white/70" aria-hidden="true" />
+    <Drawer open onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DrawerContent className="mx-auto max-h-[92dvh] w-full max-w-md overflow-hidden rounded-t-3xl">
+        <DrawerTitle className="sr-only">{item.name}</DrawerTitle>
+        <DrawerDescription className="sr-only">{item.description}</DrawerDescription>
+        {/* Close sits over the photo — no handle bar, no white strip. */}
+        <DrawerClose asChild>
+          <button aria-label="Close" className="absolute top-3 right-3 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-white/95 text-stone-700 shadow-md transition duration-150 active:scale-95">
+            <X className="h-5 w-5" />
+          </button>
+        </DrawerClose>
+        {/* Photo header, edge to edge at the very top of the sheet. */}
+        {item.photoUrl && (
+          <div className="relative shrink-0">
+            <img src={item.photoUrl} alt={item.name} className="w-full h-52 object-cover" />
           </div>
+        )}
+        {/* Add-to-cart bar: pinned at the top, always visible while the
+            options below scroll. This is the sheet's one Add action. */}
+        <div className="shrink-0 border-b border-stone-200 bg-white px-5 py-3">
+          {canOrder ? (
+            <>
+              {missingRequired && <p className="text-xs text-amber-700 mb-2">Choose the required options first — they&rsquo;re just below.</p>}
+              <div className="flex items-center gap-3">
+                <QtyStepper qty={qty} onQty={(q) => setQty(Math.max(1, q))} />
+                <button disabled={missingRequired} onClick={() => { const line = buildLine(); if (editing && onSave) onSave(line); else onAdd(line); }}
+                  className="btn-brand flex-1 min-h-12 rounded-xl text-white font-semibold transition duration-150 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100" style={{ background: brand }}>
+                  {editing ? "Save" : "Add"} · {money(unit * qty)}
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-stone-500 text-center py-1.5">Ordering opens when staff start your table — ask any server.</p>
+          )}
+        </div>
+        <div className="flex-1 min-h-0 overflow-y-auto">
           <div className="p-5">
             <div className="flex justify-between items-baseline gap-3"><h3 className="font-display text-[26px] leading-tight">{item.name}</h3><span className="font-semibold tabular-nums text-lg">{money(item.priceCents)}</span></div>
             <p className="text-[15px] text-stone-500 mt-1.5 leading-relaxed">{item.description}</p>
@@ -102,30 +128,14 @@ export function ItemSheet({ item, brand, canOrder, initial, onClose, onAdd, onSa
                     );
                   })}
                 </div>
-                <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className={`${inputCls} resize-none`} placeholder="Anything else?" />
-                <input value={allergen} onChange={(e) => setAllergen(e.target.value)} className={`${inputCls} mt-2.5`} placeholder="Allergy note (optional)" />
+                <textarea data-vaul-no-drag value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className={`${inputCls} resize-none`} placeholder="Anything else?" />
+                <input data-vaul-no-drag value={allergen} onChange={(e) => setAllergen(e.target.value)} className={`${inputCls} mt-2.5`} placeholder="Allergy note (optional)" />
               </div>
             )}
             <div className="h-2" />
           </div>
         </div>
-        <div className="shrink-0 border-t border-stone-200 bg-white px-5 pt-3" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
-          {canOrder ? (
-            <>
-              {missingRequired && <p className="text-xs text-amber-700 mb-2">Choose the required options first.</p>}
-              <div className="flex items-center gap-3">
-                <QtyStepper qty={qty} onQty={(q) => setQty(Math.max(1, q))} />
-                <button disabled={missingRequired} onClick={() => { const line = buildLine(); if (editing && onSave) onSave(line); else onAdd(line); }}
-                  className="btn-brand flex-1 min-h-12 rounded-xl text-white font-semibold transition duration-150 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100" style={{ background: brand }}>
-                  {editing ? "Save" : "Add"} · {money(unit * qty)}
-                </button>
-              </div>
-            </>
-          ) : (
-            <p className="text-sm text-stone-500 text-center py-1.5">Ordering opens when staff start your table — ask any server.</p>
-          )}
-        </div>
-      </SheetContent>
-    </Sheet>
+      </DrawerContent>
+    </Drawer>
   );
 }

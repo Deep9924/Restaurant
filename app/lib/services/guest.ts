@@ -9,7 +9,7 @@ import { validTipPercent } from "@/lib/core/validation";
 import { tooManyHits } from "@/lib/api/ratelimit";
 import { ok, fail, type SvcResult } from "@/lib/api/respond";
 import { publicError } from "@/lib/api/errors";
-import { getRestaurant } from "@/lib/services/restaurants";
+import { getRestaurant, orderReviewModeFor } from "@/lib/services/restaurants";
 import { menuFull } from "@/lib/services/menu";
 import { insertOrder } from "@/lib/services/orders";
 import { sessionBill, simpleLabel } from "@/lib/services/sessions";
@@ -50,7 +50,7 @@ export async function getGuestView(token: string, deviceId: string): Promise<Svc
   if (deviceId) await db.insert(T.deviceScans).values({ restaurantId: r.id, deviceId, tableId: res.table.id, createdAt: now() });
   const label = await simpleLabel(res.sessionTableId);
   const base = {
-    restaurant: { name: r.name, tagline: r.tagline, address: r.address, primaryColor: r.primaryColor, accentColor: r.accentColor, coverUrl: r.coverUrl, reviewUrl: r.reviewUrl, tipPresets: J<number[]>(r.tipPresets, [10, 15, 18, 20]) },
+    restaurant: { name: r.name, tagline: r.tagline, address: r.address, primaryColor: r.primaryColor, accentColor: r.accentColor, coverUrl: r.coverUrl, reviewUrl: r.reviewUrl, tipPresets: J<number[]>(r.tipPresets, [10, 15, 18, 20]), orderReviewMode: orderReviewModeFor(r) },
     table: { id: res.table.id, label: res.table.label },
     tableLabel: label,
     menu: await menuFull(r.id),
@@ -113,8 +113,15 @@ export async function guestAction(token: string, body: Record<string, unknown>):
     const deviceId = String(body.deviceId ?? "");
     const blocked = await db.select().from(T.blockedDevices).where(and(eq(T.blockedDevices.sessionId, session.id), eq(T.blockedDevices.deviceId, deviceId))).limit(1);
     if (blocked.length) return fail(403, "This phone has been blocked from ordering at this table. Please see staff.");
-    const pendingMine = await db.select().from(T.orders).where(and(eq(T.orders.sessionId, session.id), eq(T.orders.deviceId, deviceId), eq(T.orders.status, "pending"))).limit(1);
-    if (pendingMine.length) return fail(429, "You already have an order waiting for staff approval");
+    // Order review is an owner setting. Manual: orders wait for staff
+    // approval and one pending order per phone applies. Auto (default):
+    // orders fire straight to the kitchen, so there is no pending state
+    // to hold a phone to — blocking and rate limits still apply.
+    const reviewMode = orderReviewModeFor(r);
+    if (reviewMode === "manual") {
+      const pendingMine = await db.select().from(T.orders).where(and(eq(T.orders.sessionId, session.id), eq(T.orders.deviceId, deviceId), eq(T.orders.status, "pending"))).limit(1);
+      if (pendingMine.length) return fail(429, "You already have an order waiting for staff approval");
+    }
     // soft flags (never auto-block)
     const flags: string[] = [];
     if (deviceId) {
@@ -138,6 +145,7 @@ export async function guestAction(token: string, body: Record<string, unknown>):
         restaurant: r, sessionId: session.id, kind: "dinein", guestName, deviceId,
         idempotencyKey: String(body.idempotencyKey ?? `g-${now()}`), lines: (body.items ?? []) as never,
         flags, tableLabel: await simpleLabel(session.tableId),
+        autoAccept: reviewMode === "auto",
       });
       return ok({ order: { id: order.id, status: order.status } });
     } catch (e) {

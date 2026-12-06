@@ -18,6 +18,17 @@ export function DashboardTab({ state }: { state: OwnerState }) {
           {Object.entries(state.report.byKind).map(([k, v]) => <div key={k} className="flex justify-between py-2"><span className="capitalize">{k.replace("web-", "Website ")}</span><span className="font-medium tabular-nums">{v}</span></div>)}
         </div>
       </div>
+      {state.report.delivery && state.report.delivery.orders > 0 && (
+        <div className={`${cardCls} p-5 text-sm`}>
+          <h2 className={`${sectionTitleCls} mb-2`}>Delivery costs today</h2>
+          <div className="divide-y divide-stone-100">
+            <div className="flex justify-between py-2"><span>Deliveries</span><span className="font-medium tabular-nums">{state.report.delivery.orders}</span></div>
+            <div className="flex justify-between py-2"><span>What couriers cost us</span><span className="font-medium tabular-nums">{money(state.report.delivery.courierCostCents)}</span></div>
+            <div className="flex justify-between py-2"><span>Charged to guests</span><span className="font-medium tabular-nums">{money(state.report.delivery.chargedCents)}</span></div>
+            <div className="flex justify-between py-2"><span>{state.report.delivery.absorbedCents >= 0 ? "Absorbed by the restaurant" : "Kept from flat fees"}</span><span className="font-medium tabular-nums">{money(Math.abs(state.report.delivery.absorbedCents))}</span></div>
+          </div>
+        </div>
+      )}
       <div className={`${cardCls} p-5 text-sm`}>
         <h2 className={`${sectionTitleCls} mb-2`}>Recent activity</h2>
         {state.audit.length === 0 && <p className="text-stone-500">Nothing yet.</p>}

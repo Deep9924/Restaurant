@@ -4,6 +4,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { dollarsToCents } from "@/components/shared/format";
 import { btnDark, cardCls, inputCls } from "@/components/shared/primitives";
+import { RadiusMap } from "@/components/owner/RadiusMap";
 import { notifySuccess } from "@/components/shared/notify";
 import type { OwnerState } from "@/lib/client/types";
 import type { OwnerActFn } from "@/components/owner/types";
@@ -18,17 +19,24 @@ export function SettingsTab({ state, act, setMsg }: { state: OwnerState; act: Ow
   const [d, setD] = useState({
     driveOn: r.delivery.providers?.drive?.on ?? true, driveFee: String((r.delivery.providers?.drive?.feeCents ?? 850) / 100),
     uberOn: r.delivery.providers?.uber?.on ?? true, skipOn: r.delivery.providers?.skip?.on ?? true, skipFee: String((r.delivery.providers?.skip?.feeCents ?? 795) / 100),
-    routingMode: r.delivery.routingMode ?? "cheapest", feePayer: r.delivery.feePayer ?? "guest",
+    routingMode: r.delivery.routingMode ?? "cheapest",
+    feeMode: r.delivery.feeMode ?? "pass", flatFee: String((r.delivery.flatFeeCents ?? 499) / 100),
+    freeOver: r.delivery.freeOverCents ? String(r.delivery.freeOverCents / 100) : "",
     radiusKm: String(r.delivery.radiusKm ?? 8), prepPaddingMin: String(r.delivery.prepPaddingMin ?? 10),
   });
   const [splitAllowed, setSplitAllowed] = useState(r.split.allowed);
+  const [reviewManual, setReviewManual] = useState(r.orderReviewMode === "manual");
   const save = async () => {
     await act({
       action: "saveSettings", ...f,
       gstBps: Number(f.gstBps), pstBps: Number(f.pstBps), liquorBps: Number(f.liquorBps), perimeterRadiusM: Number(f.perimeterRadiusM),
+      orderReviewMode: reviewManual ? "manual" : "auto",
       delivery: {
         providers: { drive: { on: d.driveOn, feeCents: dollarsToCents(d.driveFee || "8.50") }, uber: { on: d.uberOn }, skip: { on: d.skipOn, feeCents: dollarsToCents(d.skipFee || "7.95") } },
-        routingMode: d.routingMode, feePayer: d.feePayer, radiusKm: Number(d.radiusKm), prepPaddingMin: Number(d.prepPaddingMin),
+        routingMode: d.routingMode,
+        feeMode: d.feeMode, flatFeeCents: dollarsToCents(d.flatFee || "4.99"),
+        freeOverCents: d.freeOver.trim() ? dollarsToCents(d.freeOver) : null,
+        radiusKm: Number(d.radiusKm), prepPaddingMin: Number(d.prepPaddingMin),
       },
       split: { allowed: splitAllowed },
     });
@@ -60,12 +68,29 @@ export function SettingsTab({ state, act, setMsg }: { state: OwnerState; act: Ow
         <p className="text-xs text-stone-400 mt-1">500 = 5%. Tips are calculated on the pre-tax subtotal.</p>
       </section>
       <section className={`${cardCls} p-5`}>
+        <h2 className="font-display text-lg mb-3">Order review</h2>
+        <label className="flex gap-2.5 items-center cursor-pointer"><Switch checked={reviewManual} onCheckedChange={setReviewManual} aria-label="Review each order before it fires to the kitchen" /> Review each order before it fires to the kitchen</label>
+        <p className="text-xs text-stone-400 mt-1">{reviewManual
+          ? "On: guest and website orders wait in Approvals until a staff member approves them. Nothing is charged or cooked before approval."
+          : "Off (default): orders go straight to the kitchen the moment they're placed. Staff still see every order live and can void one before it's done — a paid website order refunds automatically."}</p>
+      </section>
+      <section className={`${cardCls} p-5`}>
         <h2 className="font-display text-lg mb-3">Ordering perimeter</h2>
         <div className="grid grid-cols-3 gap-2">
           <label>Centre latitude<input value={f.perimeterLat} onChange={(e) => setF({ ...f, perimeterLat: e.target.value })} className={inp} /></label>
           <label>Centre longitude<input value={f.perimeterLng} onChange={(e) => setF({ ...f, perimeterLng: e.target.value })} className={inp} /></label>
           <label>Radius (metres)<input value={f.perimeterRadiusM} onChange={(e) => setF({ ...f, perimeterRadiusM: e.target.value })} className={inp} /></label>
         </div>
+        {parseFloat(f.perimeterLat) && parseFloat(f.perimeterLng) ? (
+          <div className="mt-3">
+            <RadiusMap
+              lat={parseFloat(f.perimeterLat)} lng={parseFloat(f.perimeterLng)}
+              radiusM={Number(f.perimeterRadiusM) || 100} accent={f.primaryColor}
+              onMove={(lat, lng) => setF({ ...f, perimeterLat: String(lat), perimeterLng: String(lng) })}
+            />
+            <p className="text-xs text-stone-400 mt-1.5">Drag the pin to move the centre. Map © OpenStreetMap contributors © CARTO.</p>
+          </div>
+        ) : null}
         <p className="text-xs text-stone-400 mt-1">Only ever a flag on an order for staff to check — it never blocks a guest.</p>
       </section>
       <section className={`${cardCls} p-5`}>
@@ -88,15 +113,42 @@ export function SettingsTab({ state, act, setMsg }: { state: OwnerState; act: Ow
                   <SelectItem value="cheapest">Lowest fee</SelectItem><SelectItem value="fastest">Fastest</SelectItem><SelectItem value="preferred">Preferred provider</SelectItem>
                 </SelectContent>
               </Select></label>
-            <label>Delivery fee paid by
-              <Select value={d.feePayer} onValueChange={(v) => setD({ ...d, feePayer: v })}>
-                <SelectTrigger aria-label="Delivery fee paid by"><SelectValue /></SelectTrigger>
+            <label>Delivery fee
+              <Select value={d.feeMode} onValueChange={(v) => setD({ ...d, feeMode: v })}>
+                <SelectTrigger aria-label="How the delivery fee is charged"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="guest">Guest</SelectItem><SelectItem value="split">Split</SelectItem><SelectItem value="restaurant">Restaurant</SelectItem>
+                  <SelectItem value="pass">Guest pays the courier cost</SelectItem>
+                  <SelectItem value="flat">Guest pays one flat fee</SelectItem>
+                  <SelectItem value="absorb">Free delivery — we pay</SelectItem>
                 </SelectContent>
               </Select></label>
             <label>Radius (km)<input value={d.radiusKm} onChange={(e) => setD({ ...d, radiusKm: e.target.value })} className={inp} /></label>
           </div>
+          {d.feeMode === "flat" && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span>Guest pays a flat $</span>
+              <input value={d.flatFee} onChange={(e) => setD({ ...d, flatFee: e.target.value })} className="border border-stone-300 rounded-lg px-2 py-1.5 w-20 text-base" aria-label="Flat delivery fee in dollars" />
+              <span>per delivery — we cover anything above it, and keep the difference when the courier costs less.</span>
+            </div>
+          )}
+          {d.feeMode === "absorb" && <p className="text-xs text-stone-400">Guests see free delivery; the full courier cost lands on us. It&rsquo;s tracked per order in the daily report.</p>}
+          {d.feeMode !== "absorb" && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span>Free delivery on orders over $</span>
+              <input value={d.freeOver} onChange={(e) => setD({ ...d, freeOver: e.target.value })} placeholder="off" className="border border-stone-300 rounded-lg px-2 py-1.5 w-20 text-base" aria-label="Free delivery over this subtotal, blank for off" />
+              <span className="text-stone-400 text-xs">Leave blank to turn this off.</span>
+            </div>
+          )}
+          <p className="text-xs text-stone-400">Guests only ever see one delivery fee — the courier is chosen automatically and its name never appears in checkout. Staff see the chosen courier on the order for handoff.</p>
+          {parseFloat(f.perimeterLat) && parseFloat(f.perimeterLng) ? (
+            <div className="mt-1">
+              <RadiusMap
+                lat={parseFloat(f.perimeterLat)} lng={parseFloat(f.perimeterLng)}
+                radiusM={(Number(d.radiusKm) || 8) * 1000} accent={f.primaryColor} height={220}
+              />
+              <p className="text-xs text-stone-400 mt-1.5">Your delivery area — addresses outside this circle are offered pickup instead. Map © OpenStreetMap contributors © CARTO.</p>
+            </div>
+          ) : null}
         </div>
       </section>
       <button onClick={save} className={`${btnDark} min-h-12 px-6 justify-self-start`}>Save settings</button>

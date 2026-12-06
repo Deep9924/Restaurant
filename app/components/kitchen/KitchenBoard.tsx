@@ -3,9 +3,10 @@ import { IconCheck } from "@/components/shared/icons";
 import { KdsOrderCard } from "@/components/kitchen/KdsOrderCard";
 import type { KdsOrder, StaffState } from "@/lib/client/types";
 
-export function KitchenBoard({ state, station, staffName, onStation, onBump, onBumpAll }: {
+export function KitchenBoard({ state, station, staffName, onStation, onBump, onBumpAll, onVoid }: {
   state: StaffState; station: string; staffName: string;
   onStation: (s: string) => void; onBump: (itemId: number) => void; onBumpAll: (order: KdsOrder) => void;
+  onVoid?: (order: KdsOrder) => void;
 }) {
   return (
     <>
@@ -24,11 +25,11 @@ export function KitchenBoard({ state, station, staffName, onStation, onBump, onB
           <div className="md:col-span-2 xl:col-span-3 flex flex-col items-center justify-center text-center py-24">
             <div className="w-16 h-16 rounded-full bg-white/5 border border-white/10 text-emerald-400 flex items-center justify-center mb-4"><IconCheck className="w-8 h-8" /></div>
             <p className="font-display text-2xl">All clear</p>
-            <p className="text-stone-400 mt-1.5">Nothing on the board. Approved orders will appear here.</p>
+            <p className="text-stone-400 mt-1.5">Nothing on the board. Orders on their way to the kitchen will appear here.</p>
           </div>
         )}
         {state.kds.map((o) => (
-          <KdsOrderCard key={o.orderId} order={o} onBump={onBump} onBumpAll={onBumpAll} />
+          <KdsOrderCard key={o.orderId} order={o} onBump={onBump} onBumpAll={onBumpAll} onVoid={onVoid} />
         ))}
       </div>
     </>
