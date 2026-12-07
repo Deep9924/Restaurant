@@ -27,7 +27,7 @@ const STEP_TAB: Record<string, string> = {
 export function SetupTab({ state, act, onGo }: { state: OwnerState; act: OwnerActFn; onGo: (tab: string) => void }) {
   return (
     <div className={`${cardCls} p-5 max-w-2xl`}>
-      <h2 className="font-display text-xl mb-1">Setup checklist</h2>
+      <h2 className="font-display text-lg mb-1">Setup checklist</h2>
       <p className="text-sm text-stone-500 mb-4">Steps tick themselves off as you complete them — use Go to jump straight to the right place. Payments and Go live are confirmed by you.</p>
       <div className="grid gap-2">
         {SETUP_STEPS.map(([key, label], i) => (

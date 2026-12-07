@@ -118,6 +118,16 @@ body {
 
 .font-display { font-family: Georgia, "Times New Roman", serif; }
 
+/* Per-tenant design presets (scope §20): the tenant wrapper carries
+   data-preset and the preset restyles display type for everything inside
+   it — guest menu, website ordering and embed all share the components,
+   so one attribute re-themes them all. Classic = the serif default. */
+[data-preset="modern"] { --tt-font-display: ui-sans-system, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+[data-preset="bold"] { --tt-font-display: "Arial Black", "Archivo Black", ui-sans-system, system-ui, sans-serif; }
+[data-preset] .font-display { font-family: var(--tt-font-display, Georgia, "Times New Roman", serif); }
+[data-preset="modern"] .font-display { font-weight: 650; letter-spacing: -0.01em; }
+[data-preset="bold"] .font-display { text-transform: uppercase; letter-spacing: 0.01em; }
+
 /* Touch: no grey tap flash, no double-tap zoom delay, pointer cursor on buttons */
 * { -webkit-tap-highlight-color: transparent; }
 button, a, label, select { touch-action: manipulation; }

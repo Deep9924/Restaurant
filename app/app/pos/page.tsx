@@ -7,6 +7,7 @@ import type { StaffState } from "@/lib/client/types";
 import { btnSmOutline, SkeletonRows } from "@/components/shared/primitives";
 import { PinLogin } from "@/components/shared/PinLogin";
 import { OfflineBanner } from "@/components/shared/OfflineBanner";
+import { TestingBanner } from "@/components/shared/TestingBanner";
 import { PosMenuGrid, type PosCartLine } from "@/components/pos/PosMenuGrid";
 import { PosCartPanel } from "@/components/pos/PosCartPanel";
 
@@ -57,9 +58,10 @@ export default function PosPage() {
   return (
     <main className="min-h-screen bg-stone-50">
       <OfflineBanner />
+      {state.testingMode && <TestingBanner />}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200 px-4 py-2.5 flex items-center gap-3">
-        <h1 className="font-display text-[22px]">POS counter</h1>
-        <span className="text-sm text-stone-500">{staff.name}</span>
+        <h1 className="font-display text-xl">POS counter</h1>
+        <span className="text-[13px] text-stone-500">{staff.name}</span>
         <a href="/staff" className={`ml-auto ${btnSmOutline}`}>Floor</a>
       </header>
       {msg && <p className="mx-4 mt-3 text-sm bg-stone-100 border border-stone-200 rounded-xl px-3.5 py-2.5 animate-rise">{msg}</p>}

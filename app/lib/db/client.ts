@@ -35,7 +35,7 @@ class Db {
 }
 
 const DDL = `
-CREATE TABLE IF NOT EXISTS restaurants (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, slug TEXT NOT NULL, tagline TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '', timezone TEXT NOT NULL DEFAULT 'America/Regina', currency TEXT NOT NULL DEFAULT 'CAD', primary_color TEXT NOT NULL DEFAULT '#b3401e', accent_color TEXT NOT NULL DEFAULT '#d97706', cover_url TEXT NOT NULL DEFAULT '', review_url TEXT NOT NULL DEFAULT '', gst_bps INTEGER NOT NULL DEFAULT 500, pst_bps INTEGER NOT NULL DEFAULT 600, liquor_bps INTEGER NOT NULL DEFAULT 1000, tip_presets TEXT NOT NULL DEFAULT '[10,15,18,20]', perimeter_lat TEXT NOT NULL DEFAULT '', perimeter_lng TEXT NOT NULL DEFAULT '', perimeter_radius_m INTEGER NOT NULL DEFAULT 100, order_review_mode TEXT NOT NULL DEFAULT 'auto', delivery_json TEXT NOT NULL DEFAULT '{}', split_json TEXT NOT NULL DEFAULT '{}', setup_json TEXT NOT NULL DEFAULT '{}', created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS restaurants (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, slug TEXT NOT NULL, tagline TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '', timezone TEXT NOT NULL DEFAULT 'America/Regina', currency TEXT NOT NULL DEFAULT 'CAD', primary_color TEXT NOT NULL DEFAULT '#b3401e', accent_color TEXT NOT NULL DEFAULT '#d97706', cover_url TEXT NOT NULL DEFAULT '', review_url TEXT NOT NULL DEFAULT '', gst_bps INTEGER NOT NULL DEFAULT 500, pst_bps INTEGER NOT NULL DEFAULT 600, liquor_bps INTEGER NOT NULL DEFAULT 1000, tip_presets TEXT NOT NULL DEFAULT '[10,15,18,20]', perimeter_lat TEXT NOT NULL DEFAULT '', perimeter_lng TEXT NOT NULL DEFAULT '', perimeter_radius_m INTEGER NOT NULL DEFAULT 100, order_review_mode TEXT NOT NULL DEFAULT 'auto', testing_mode INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'active', delivery_json TEXT NOT NULL DEFAULT '{}', split_json TEXT NOT NULL DEFAULT '{}', setup_json TEXT NOT NULL DEFAULT '{}', created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS staff_users (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL, pin_hash TEXT NOT NULL, email TEXT, password_hash TEXT, active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS auth_sessions (token TEXT PRIMARY KEY, staff_id INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS stations (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, name TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0);
@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS menu_items (id INTEGER PRIMARY KEY AUTOINCREMENT, res
 CREATE TABLE IF NOT EXISTS modifier_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, item_id INTEGER NOT NULL, name TEXT NOT NULL, required INTEGER NOT NULL DEFAULT 0, min_picks INTEGER NOT NULL DEFAULT 0, max_picks INTEGER NOT NULL DEFAULT 1, sort_order INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS modifiers (id INTEGER PRIMARY KEY AUTOINCREMENT, group_id INTEGER NOT NULL, name TEXT NOT NULL, price_delta_cents INTEGER NOT NULL DEFAULT 0, sort_order INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS table_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, primary_table_id INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS dining_tables (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, label TEXT NOT NULL, seats INTEGER NOT NULL DEFAULT 4, section TEXT NOT NULL DEFAULT 'Dining room', qr_token TEXT NOT NULL, group_id INTEGER, needs_clearing INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS dining_tables (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, label TEXT NOT NULL, seats INTEGER NOT NULL DEFAULT 4, section TEXT NOT NULL DEFAULT 'Dining room', qr_token TEXT NOT NULL, group_id INTEGER, needs_clearing INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, pos_x REAL, pos_y REAL, shape TEXT NOT NULL DEFAULT 'rect');
 CREATE TABLE IF NOT EXISTS table_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, table_id INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'open', opened_by INTEGER, opened_at INTEGER NOT NULL, closed_at INTEGER, expires_at INTEGER NOT NULL, guest_count INTEGER NOT NULL DEFAULT 0, snapshot_label TEXT NOT NULL DEFAULT '', moved_from_label TEXT, prev_table_ids TEXT NOT NULL DEFAULT '[]');
 CREATE TABLE IF NOT EXISTS session_guests (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id INTEGER NOT NULL, display_name TEXT NOT NULL, device_id TEXT NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS device_scans (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, device_id TEXT NOT NULL, table_id INTEGER NOT NULL, created_at INTEGER NOT NULL);
@@ -58,7 +58,15 @@ CREATE TABLE IF NOT EXISTS retention_guests (id INTEGER PRIMARY KEY AUTOINCREMEN
 CREATE TABLE IF NOT EXISTS rewards (id INTEGER PRIMARY KEY AUTOINCREMENT, guest_id INTEGER NOT NULL, code_hash TEXT NOT NULL, offer_text TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'issued', issued_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, redeemed_session_id INTEGER);
 CREATE TABLE IF NOT EXISTS point_ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, guest_id INTEGER NOT NULL, delta INTEGER NOT NULL, reason TEXT NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS screens (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL, code TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at INTEGER NOT NULL, last_seen_at INTEGER);
+CREATE TABLE IF NOT EXISTS paired_devices (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, screen_id INTEGER, token_hash TEXT NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL, created_at INTEGER NOT NULL, last_seen_at INTEGER, revoked_at INTEGER);
 CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, entity TEXT NOT NULL, entity_id INTEGER, detail TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS promotions (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, plan_days INTEGER NOT NULL, amount_cents INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'active', starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, payment_id INTEGER, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS cache_versions (key TEXT PRIMARY KEY, version INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS assistant_docs (restaurant_id INTEGER PRIMARY KEY, doc TEXT NOT NULL, built_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS platform_admins (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS platform_sessions (token TEXT PRIMARY KEY, admin_id INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS platform_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, admin_email TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS menu_promotions (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, name TEXT NOT NULL, target_type TEXT NOT NULL, item_id INTEGER, category_id INTEGER, kind TEXT NOT NULL, value INTEGER NOT NULL, days_json TEXT NOT NULL DEFAULT '[]', start_date TEXT NOT NULL DEFAULT '', end_date TEXT NOT NULL DEFAULT '', start_min INTEGER, end_min INTEGER, active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL);
 `;
 
 function init() {
@@ -73,9 +81,41 @@ function init() {
   if (!cols("restaurants").includes("order_review_mode")) {
     raw.exec("ALTER TABLE restaurants ADD COLUMN order_review_mode TEXT NOT NULL DEFAULT 'auto'");
   }
+  if (!cols("restaurants").includes("testing_mode")) {
+    raw.exec("ALTER TABLE restaurants ADD COLUMN testing_mode INTEGER NOT NULL DEFAULT 0");
+  }
+  if (!cols("restaurants").includes("status")) {
+    raw.exec("ALTER TABLE restaurants ADD COLUMN status TEXT NOT NULL DEFAULT 'active'");
+  }
+  if (!cols("restaurants").includes("assistant_enabled")) {
+    raw.exec("ALTER TABLE restaurants ADD COLUMN assistant_enabled INTEGER NOT NULL DEFAULT 0");
+  }
   if (!cols("orders").includes("courier_cost_cents")) {
     raw.exec("ALTER TABLE orders ADD COLUMN courier_cost_cents INTEGER NOT NULL DEFAULT 0");
   }
+  // Platform / tenant columns (scope §20) for databases seeded before the
+  // multi-tenant foundation existed.
+  const rcols = cols("restaurants");
+  const addCol = (name: string, ddl: string) => { if (!rcols.includes(name)) raw.exec(`ALTER TABLE restaurants ADD COLUMN ${ddl}`); };
+  addCol("logo_url", "logo_url TEXT NOT NULL DEFAULT ''");
+  addCol("theme_preset", "theme_preset TEXT NOT NULL DEFAULT 'classic'");
+  addCol("cuisine", "cuisine TEXT NOT NULL DEFAULT ''");
+  addCol("area", "area TEXT NOT NULL DEFAULT ''");
+  addCol("listed", "listed INTEGER NOT NULL DEFAULT 0");
+  addCol("hours_json", "hours_json TEXT NOT NULL DEFAULT '{}'");
+  addCol("custom_domain", "custom_domain TEXT NOT NULL DEFAULT ''");
+  addCol("domain_verified", "domain_verified INTEGER NOT NULL DEFAULT 0");
+  addCol("domain_token", "domain_token TEXT NOT NULL DEFAULT ''");
+  // Floor-plan columns (scope §14) for dining_tables.
+  const tcols = cols("dining_tables");
+  const addTCol = (name: string, ddl: string) => { if (!tcols.includes(name)) raw.exec(`ALTER TABLE dining_tables ADD COLUMN ${ddl}`); };
+  addTCol("pos_x", "pos_x REAL");
+  addTCol("pos_y", "pos_y REAL");
+  addTCol("shape", "shape TEXT NOT NULL DEFAULT 'rect'");
+  // Dish-flag columns (scope §22) for menu_items.
+  const icols = cols("menu_items");
+  if (!icols.includes("is_chef_special")) raw.exec("ALTER TABLE menu_items ADD COLUMN is_chef_special INTEGER NOT NULL DEFAULT 0");
+  if (!icols.includes("new_until")) raw.exec("ALTER TABLE menu_items ADD COLUMN new_until INTEGER");
   const db = drizzle(new Db(raw) as never, { schema });
   return db;
 }
@@ -94,5 +134,18 @@ export async function ensureSeeded() {
   if (rows.length === 0) {
     const { seed } = await import("../seed");
     await seed(db);
+  }
+  // Platform seed (scope §20): the second demo tenant + platform fields
+  // on the first tenant. Idempotent — safe on every boot.
+  const { seedPlatform } = await import("../seed-platform");
+  await seedPlatform(db);
+  // Platform admin (scope §24): created from the environment when set and
+  // no admin exists yet — the password itself is never stored in code.
+  const admins = await db.select().from(schema.platformAdmins).limit(1);
+  if (admins.length === 0 && process.env.PLATFORM_ADMIN_EMAIL && process.env.PLATFORM_ADMIN_PASSWORD) {
+    const { passwordHash } = await import("../core/crypto");
+    await db.insert(schema.platformAdmins).values({
+      email: process.env.PLATFORM_ADMIN_EMAIL, passwordHash: passwordHash(process.env.PLATFORM_ADMIN_PASSWORD), createdAt: Date.now(),
+    });
   }
 }

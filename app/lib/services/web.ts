@@ -1,7 +1,8 @@
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import * as T from "@/lib/db/schema";
 import { J } from "@/lib/core/json";
+import { now } from "@/lib/core/time";
 import { haversineM } from "@/lib/core/geo";
 import { clientKey, tooManyHits } from "@/lib/api/ratelimit";
 import { ok, fail, type SvcResult } from "@/lib/api/respond";
@@ -11,17 +12,34 @@ import { menuFull } from "@/lib/services/menu";
 import { insertOrder, priceCart } from "@/lib/services/orders";
 import { createPayment } from "@/lib/services/payments";
 import { simulatedQuotes, pickQuote, simulatedDistanceKm, guestFeeFor, type DeliverySettings } from "@/lib/services/delivery";
+import { cached } from "@/lib/services/cache";
 
-export async function getWebView() {
-  const r = await getRestaurant();
+type RestaurantRow = typeof T.restaurants.$inferSelect;
+
+export async function getWebView(rOverride?: RestaurantRow) {
+  const r0 = rOverride ?? (await getRestaurant());
+  // Whole tenant-site payload is public: memoize per (tenant version,
+  // minute bucket) and report HIT/MISS for the X-Cache header (§26).
+  return cached(`web:${r0.id}`, `tenant:${r0.id}`, 120000, () => buildWebView(r0));
+}
+
+async function buildWebView(r: RestaurantRow) {
+  if (r.status === "suspended") {
+    // Closed notice (scope §24): the tenant's site renders this state
+    // instead of the menu. No ordering surface is reachable.
+    return { suspended: true as const, restaurant: { name: r.name, slug: r.slug }, menu: [], tax: { gstBps: r.gstBps, pstBps: r.pstBps, liquorBps: r.liquorBps }, delivery: { radiusKm: 0, prepPaddingMin: 0 } };
+  }
   return {
-    restaurant: { name: r.name, tagline: r.tagline, address: r.address, primaryColor: r.primaryColor, accentColor: r.accentColor, coverUrl: r.coverUrl, orderReviewMode: orderReviewModeFor(r), geo: r.perimeterLat && r.perimeterLng ? { lat: parseFloat(r.perimeterLat), lng: parseFloat(r.perimeterLng) } : null },
+    restaurant: { name: r.name, tagline: r.tagline, address: r.address, primaryColor: r.primaryColor, accentColor: r.accentColor, coverUrl: r.coverUrl, logoUrl: r.logoUrl, themePreset: r.themePreset, slug: r.slug, orderReviewMode: orderReviewModeFor(r), assistantEnabled: r.assistantEnabled === 1, geo: r.perimeterLat && r.perimeterLng ? { lat: parseFloat(r.perimeterLat), lng: parseFloat(r.perimeterLng) } : null },
     menu: await menuFull(r.id),
-    delivery: { radiusKm: deliverySettingsFor(r).radiusKm },
+    // Tax rates so the review sheet can show the exact amount before the
+    // guest pays (the server re-prices authoritatively at submit anyway).
+    tax: { gstBps: r.gstBps, pstBps: r.pstBps, liquorBps: r.liquorBps },
+    delivery: { radiusKm: deliverySettingsFor(r).radiusKm, prepPaddingMin: deliverySettingsFor(r).prepPaddingMin },
   };
 }
 
-export async function getWebOrder(orderId: string, key: string): Promise<SvcResult> {
+export async function getWebOrder(orderId: string, key: string, tenantId?: number): Promise<SvcResult> {
   // Order ids are sequential — reading an order requires the unguessable
   // key issued when it was placed (its idempotency key). The response is
   // whitelisted: no device ids, no delivery street address, no raw row,
@@ -29,6 +47,9 @@ export async function getWebOrder(orderId: string, key: string): Promise<SvcResu
   const db = getDb();
   const o = (await db.select().from(T.orders).where(eq(T.orders.id, Number(orderId))).limit(1))[0];
   if (!o) return fail(404, "Order not found");
+  // Tenant isolation: on a tenant site (or an explicit /site//embed
+  // tenant), another tenant's order is not found here at all.
+  if (tenantId !== undefined && o.restaurantId !== tenantId) return fail(404, "Order not found");
   if (!key || key !== o.idempotencyKey) {
     return fail(403, "That order link is missing its access key");
   }
@@ -36,7 +57,7 @@ export async function getWebOrder(orderId: string, key: string): Promise<SvcResu
   const dj = J<Record<string, unknown>>(o.deliveryJson, {});
   return ok({
     order: {
-      id: o.id, status: o.status, kind: o.kind, guestName: o.guestName, createdAt: o.createdAt,
+      id: o.id, status: o.status, awaitingPayment: o.status === "awaiting_payment", kind: o.kind, guestName: o.guestName, createdAt: o.createdAt,
       subtotalCents: o.subtotalCents, taxCents: o.taxCents, deliveryFeeCents: o.deliveryFeeCents,
       totalCents: o.subtotalCents + o.taxCents + o.deliveryFeeCents,
       delivery: {
@@ -68,8 +89,65 @@ function routeFor(body: Record<string, unknown>, r: typeof T.restaurants.$inferS
   return { distanceKm, chosen };
 }
 
-export async function webAction(req: { headers: Headers }, body: Record<string, unknown>): Promise<SvcResult> {
-  const r = await getRestaurant();
+/* ---- Pay-first plumbing ------------------------------------------------
+   Website orders are created in `awaiting_payment`: no kitchen board and
+   no staff approval list reads that status, so an unpaid website order
+   can never be cooked or approved. Only a succeeded payment promotes it —
+   to `in_kitchen` in auto review mode, or to `pending` (staff review) in
+   manual mode. A failed or abandoned payment leaves the order parked in
+   `awaiting_payment` forever; it simply never fires. */
+type WebOrder = typeof T.orders.$inferSelect;
+
+function webOrderView(o: WebOrder) {
+  const dj = J<Record<string, unknown>>(o.deliveryJson, {});
+  return {
+    id: o.id, status: o.status, kind: o.kind,
+    totalCents: o.subtotalCents + o.taxCents + o.deliveryFeeCents,
+    accessKey: o.idempotencyKey,
+    delivery: o.kind === "web-delivery"
+      ? { courierStatus: dj.courierStatus ?? null, etaMin: dj.etaMin ?? null }
+      : undefined,
+  };
+}
+
+async function succeededPaymentFor(orderId: number) {
+  const db = getDb();
+  const rows = await db.select().from(T.payments)
+    .where(and(eq(T.payments.orderId, orderId), eq(T.payments.status, "succeeded"))).limit(1);
+  return rows[0] ?? null;
+}
+
+/** One payment attempt against a website order. Idempotent at the order
+    level: once any attempt has succeeded, later calls return that success
+    instead of charging again. Each attempt gets its own payment row (and
+    its own idempotency key) so a declined card can be retried. */
+async function attemptWebPayment(order: WebOrder, cardToken: string | undefined) {
+  if (await succeededPaymentFor(order.id)) {
+    return { status: "succeeded" as const, message: "Already paid" };
+  }
+  const db = getDb();
+  const total = order.subtotalCents + order.taxCents + order.deliveryFeeCents;
+  const prior = await db.select().from(T.payments).where(eq(T.payments.orderId, order.id));
+  const pay = await createPayment({ amountCents: total, method: "card", cardToken });
+  await db.insert(T.payments).values({
+    restaurantId: order.restaurantId, sessionId: null, orderId: order.id, provider: "sim-card",
+    amountCents: total, tipCents: 0, status: pay.status,
+    idempotencyKey: `webpay-${order.idempotencyKey}-${prior.length + 1}`, createdAt: Date.now(),
+  });
+  return pay;
+}
+
+/** Move a paid website order out of `awaiting_payment` into the live flow:
+    straight to the kitchen in auto mode, or to staff review in manual. */
+async function promoteWebOrder(order: WebOrder, mode: "auto" | "manual") {
+  const db = getDb();
+  const next = mode === "manual" ? "pending" : "in_kitchen";
+  await db.update(T.orders).set({ status: next, approvedAt: now() }).where(eq(T.orders.id, order.id));
+  return { ...order, status: next };
+}
+
+export async function webAction(req: { headers: Headers }, body: Record<string, unknown>, rOverride?: RestaurantRow): Promise<SvcResult> {
+  const r = rOverride ?? (await getRestaurant());
   const s = deliverySettingsFor(r);
   if (body.action === "quote") {
     const address = String(body.address ?? "");
@@ -109,40 +187,70 @@ export async function webAction(req: { headers: Headers }, body: Record<string, 
         fee = guestFeeFor(chosen.feeCents, pricedSubtotal, s);
         dj = { address, distanceKm, chosenProvider: chosen.provider, chosenLabel: chosen.label, courierFeeCents: chosen.feeCents, etaMin: chosen.etaMin, courierStatus: "awaiting kitchen", simulated: true };
       }
-      const db = getDb();
-      const order = await insertOrder({
+      // Pay-first: the order is created in `awaiting_payment`, where the
+      // kitchen cannot see it. It only enters the live flow once the
+      // payment below succeeds.
+      let order = await insertOrder({
         restaurant: r, sessionId: null, kind, guestName: String(body.guestName ?? "Website guest").slice(0, 40),
         idempotencyKey: String(body.idempotencyKey ?? `web-${Date.now()}`), lines: (body.items ?? []) as never,
         tableLabel: kind === "web-delivery" ? "Delivery" : "Pickup",
         deliveryFeeCents: fee, courierCostCents: courierCost, deliveryProvider: provider, deliveryJson: JSON.stringify(dj),
-        autoAccept: orderReviewModeFor(r) === "auto",
+        awaitingPayment: true,
         enforceRequired: false,
       });
-      const total = order.subtotalCents + order.taxCents + fee;
-      // Simulated card payment for the website order (food + delivery fee).
-      // Idempotent: a retried submit replays the original payment result
-      // instead of inserting a second payment row.
-      const payKey = `webpay-${order.idempotencyKey}`;
-      const guestDelivery = kind === "web-delivery" ? { courierStatus: dj.courierStatus, etaMin: dj.etaMin } : undefined;
-      const existingPay = await db.select().from(T.payments).where(eq(T.payments.idempotencyKey, payKey)).limit(1);
-      if (existingPay.length) {
-        if (existingPay[0].status !== "succeeded") return fail(402, "That card was declined (simulated). Try another card.");
-        return ok({ order: { id: order.id, status: order.status, totalCents: total, delivery: guestDelivery, accessKey: order.idempotencyKey } });
+      if (order.status !== "awaiting_payment") {
+        // Idempotent replay of an order that already made it through
+        // payment — hand back its current state, never charge again.
+        return ok({ order: webOrderView(order) });
       }
-      const pay = await createPayment({ amountCents: total, method: "card", cardToken: body.cardToken as string | undefined });
-      await db.insert(T.payments).values({
-        restaurantId: r.id, sessionId: null, orderId: order.id, provider: "sim-card",
-        amountCents: total, tipCents: 0, status: pay.status,
-        idempotencyKey: payKey, createdAt: Date.now(),
-      });
+      if (await succeededPaymentFor(order.id)) {
+        order = await promoteWebOrder(order, orderReviewModeFor(r));
+        return ok({ order: webOrderView(order) });
+      }
+      if (typeof body.cardToken !== "string") {
+        // No payment attempted yet — the guest pays via the `pay` action.
+        return ok({ order: webOrderView(order) });
+      }
+      const pay = await attemptWebPayment(order, body.cardToken);
       if (pay.status !== "succeeded") {
-        // Never leave an unpaid website order in the kitchen queue.
-        await db.update(T.orders).set({ status: "rejected" }).where(eq(T.orders.id, order.id));
-        return fail(402, pay.message);
+        // The order stays parked in `awaiting_payment` — invisible to the
+        // kitchen — and the response carries it so the guest can retry
+        // paying (via the `pay` action) instead of re-ordering.
+        return { status: 402, body: { error: pay.message, order: webOrderView(order) } };
       }
-      return ok({ order: { id: order.id, status: order.status, totalCents: total, delivery: guestDelivery, accessKey: order.idempotencyKey } });
+      order = await promoteWebOrder(order, orderReviewModeFor(r));
+      return ok({ order: webOrderView(order) });
     } catch (e) {
       return fail(400, safeMessage(e, "Order failed"));
+    }
+  }
+  if (body.action === "pay") {
+    // Completing (or retrying) payment for an order that is parked in
+    // `awaiting_payment`. Possession of the order's access key — the same
+    // unguessable key that guards order reads — is the authorisation.
+    if (tooManyHits(`webpay:${clientKey(req)}`, 20, 10 * 60 * 1000)) {
+      return fail(429, "Too many payment attempts — wait a moment");
+    }
+    const db = getDb();
+    const order = (await db.select().from(T.orders).where(eq(T.orders.id, Number(body.orderId))).limit(1))[0];
+    if (!order || order.restaurantId !== r.id) return fail(404, "Order not found");
+    if (!body.key || String(body.key) !== order.idempotencyKey) {
+      return fail(403, "That order link is missing its access key");
+    }
+    if (!order.kind.startsWith("web-")) return fail(400, "That order is not a website order");
+    if (order.status !== "awaiting_payment") {
+      // Already paid and promoted (or finished) — idempotent no-op.
+      return ok({ order: webOrderView(order) });
+    }
+    try {
+      const pay = await attemptWebPayment(order, body.cardToken as string | undefined);
+      if (pay.status !== "succeeded") {
+        return { status: 402, body: { error: pay.message, order: webOrderView(order) } };
+      }
+      const promoted = await promoteWebOrder(order, orderReviewModeFor(r));
+      return ok({ order: webOrderView(promoted) });
+    } catch (e) {
+      return fail(400, safeMessage(e, "Payment failed"));
     }
   }
   return fail(400, "Unknown action");

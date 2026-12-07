@@ -42,7 +42,7 @@ export function ItemSheet({ item, brand, canOrder, initial, onClose, onAdd, onSa
     else if (cur.length < g.maxPicks) setSel({ ...sel, [g.id]: [...cur, opt.id] });
   };
   const chosen = item.modifierGroups.flatMap((g) => g.options.filter((o) => (sel[g.id] ?? []).includes(o.id)));
-  const unit = item.priceCents + chosen.reduce((a, o) => a + o.priceDeltaCents, 0);
+  const unit = (item.effectivePriceCents ?? item.priceCents) + chosen.reduce((a, o) => a + o.priceDeltaCents, 0);
   const missingRequired = item.modifierGroups.some((g) => g.required === 1 && !(sel[g.id]?.length));
   const buildLine = (): GuestCartLine => ({
     key: initial?.key ?? `${item.id}-${Date.now()}`,
@@ -67,27 +67,9 @@ export function ItemSheet({ item, brand, canOrder, initial, onClose, onAdd, onSa
             <img src={item.photoUrl} alt={item.name} className="w-full h-52 object-cover" />
           </div>
         )}
-        {/* Add-to-cart bar: pinned at the top, always visible while the
-            options below scroll. This is the sheet's one Add action. */}
-        <div className="shrink-0 border-b border-stone-200 bg-white px-5 py-3">
-          {canOrder ? (
-            <>
-              {missingRequired && <p className="text-xs text-amber-700 mb-2">Choose the required options first — they&rsquo;re just below.</p>}
-              <div className="flex items-center gap-3">
-                <QtyStepper qty={qty} onQty={(q) => setQty(Math.max(1, q))} />
-                <button disabled={missingRequired} onClick={() => { const line = buildLine(); if (editing && onSave) onSave(line); else onAdd(line); }}
-                  className="btn-brand flex-1 min-h-12 rounded-xl text-white font-semibold transition duration-150 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100" style={{ background: brand }}>
-                  {editing ? "Save" : "Add"} · {money(unit * qty)}
-                </button>
-              </div>
-            </>
-          ) : (
-            <p className="text-sm text-stone-500 text-center py-1.5">Ordering opens when staff start your table — ask any server.</p>
-          )}
-        </div>
         <div className="flex-1 min-h-0 overflow-y-auto">
-          <div className="p-5">
-            <div className="flex justify-between items-baseline gap-3"><h3 className="font-display text-[26px] leading-tight">{item.name}</h3><span className="font-semibold tabular-nums text-lg">{money(item.priceCents)}</span></div>
+          <div className="px-5 pt-5 pb-6">
+            <div className="flex justify-between items-baseline gap-3"><h3 className="font-display text-[26px] leading-tight">{item.name}</h3>{item.promo ? <span className="shrink-0 text-right"><span className="block text-sm text-stone-400 line-through tabular-nums">{money(item.priceCents)}</span><span className="block font-semibold tabular-nums text-lg text-red-700">{money(item.effectivePriceCents ?? item.priceCents)}</span></span> : <span className="font-semibold tabular-nums text-lg">{money(item.priceCents)}</span>}</div>
             <p className="text-[15px] text-stone-500 mt-1.5 leading-relaxed">{item.description}</p>
             {item.allergens.length > 0 && <p className="text-xs text-stone-400 mt-2">Contains: {item.allergens.join(", ")}</p>}
             {item.modifierGroups.map((g) => (
@@ -129,11 +111,32 @@ export function ItemSheet({ item, brand, canOrder, initial, onClose, onAdd, onSa
                   })}
                 </div>
                 <textarea data-vaul-no-drag value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className={`${inputCls} resize-none`} placeholder="Anything else?" />
-                <input data-vaul-no-drag value={allergen} onChange={(e) => setAllergen(e.target.value)} className={`${inputCls} mt-2.5`} placeholder="Allergy note (optional)" />
+                <input data-vaul-no-drag value={allergen} onChange={(e) => setAllergen(e.target.value)} className={`${inputCls} mt-2.5`} placeholder="Allergy note (optional)" aria-label="Allergy note (optional)" />
               </div>
             )}
-            <div className="h-2" />
           </div>
+        </div>
+        {/* Add-to-cart bar: sticky at the BOTTOM (the guest's thumb is
+            already there), always visible while the options above scroll.
+            Its bottom padding is 24px + the phone's safe area — the same
+            breathing-room rule as the review sheet — so the action never
+            sits tucked against the screen edge. This is the sheet's one
+            Add action. */}
+        <div className="shrink-0 border-t border-stone-200 bg-white px-5 pt-3" style={{ paddingBottom: "calc(1.5rem + env(safe-area-inset-bottom))" }}>
+          {canOrder ? (
+            <>
+              {missingRequired && <p className="text-xs text-amber-700 mb-2">Choose the required options first — they&rsquo;re marked above.</p>}
+              <div className="flex items-center gap-3">
+                <QtyStepper qty={qty} onQty={(q) => setQty(Math.max(1, q))} />
+                <button disabled={missingRequired} onClick={() => { const line = buildLine(); if (editing && onSave) onSave(line); else onAdd(line); }}
+                  className="btn-brand flex-1 min-h-12 rounded-xl text-white font-semibold transition duration-150 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100" style={{ background: brand }}>
+                  {editing ? "Save" : "Add"} · {money(unit * qty)}
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-stone-500 text-center py-1.5">Ordering opens when staff start your table — ask any server.</p>
+          )}
         </div>
       </DrawerContent>
     </Drawer>

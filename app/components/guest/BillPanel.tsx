@@ -58,7 +58,7 @@ export function BillPanel({ state, post, onPaid, reload }: { state: GuestState; 
                 ))}
               </div>
             </div>
-            <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email for receipt (optional)" className={`${inputCls} mt-4`} />
+            <input type="email" inputMode="email" autoComplete="email" aria-label="Email for receipt (optional)" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email for receipt (optional)" className={`${inputCls} mt-4`} />
             <div className="flex bg-stone-200/60 rounded-xl p-1 mt-4">
               <button onClick={() => setMode("full")} className={`flex-1 min-h-10 rounded-lg text-sm transition duration-150 ${mode === "full" ? "bg-white shadow-sm font-semibold" : "text-stone-600 font-medium"}`}>Pay in full</button>
               {state.splitAllowed && <button onClick={() => setMode("split")} className={`flex-1 min-h-10 rounded-lg text-sm transition duration-150 ${mode === "split" ? "bg-white shadow-sm font-semibold" : "text-stone-600 font-medium"}`}>Split the bill</button>}

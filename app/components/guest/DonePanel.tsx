@@ -14,7 +14,7 @@ export function DonePanel({ restaurant: r, post, reward, setReward }: {
     <section className="px-4 mt-5">
       <div className={`${cardCls} p-6 text-center`}>
         <div className="mx-auto w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mb-3"><Check className="w-7 h-7" /></div>
-        <h2 className="font-display text-2xl mb-1">Thank you</h2>
+        <h2 className="font-display text-xl mb-1">Thank you</h2>
         <p className="text-sm text-stone-500">Your bill is settled. A copy of your receipt can be emailed from the pay screen.</p>
         {r.reviewUrl && <a href={r.reviewUrl} target="_blank" rel="noreferrer" className="btn-brand inline-flex items-center justify-center min-h-11 px-5 mt-4 rounded-xl text-white text-sm font-medium transition duration-150 active:scale-[0.98]" style={{ background: brand }}>Leave a review</a>}
       </div>

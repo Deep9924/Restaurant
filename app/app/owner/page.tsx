@@ -11,6 +11,9 @@ import { DashboardTab } from "@/components/owner/DashboardTab";
 import { MenuTab } from "@/components/owner/MenuTab";
 import { TablesTab } from "@/components/owner/TablesTab";
 import { SettingsTab } from "@/components/owner/SettingsTab";
+import { WebsiteTab } from "@/components/owner/WebsiteTab";
+import { PromoteTab } from "@/components/owner/PromoteTab";
+import { PromotionsTab } from "@/components/owner/PromotionsTab";
 import { StaffTab } from "@/components/owner/StaffTab";
 import { ScreensTab } from "@/components/owner/ScreensTab";
 import { SetupTab, setupDoneCount } from "@/components/owner/SetupTab";
@@ -50,20 +53,23 @@ export default function OwnerPage() {
     <main className="min-h-screen bg-stone-50">
       <Tabs value={tab} onValueChange={setTab}>
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200 px-4 py-2.5 flex flex-wrap items-center gap-2">
-        <h1 className="font-display text-[22px] mr-1">{r.name} <span className="text-stone-400 text-lg">· Owner</span></h1>
+        <h1 className="font-display text-xl mr-1">{r.name} <span className="text-stone-400 text-[15px]">· Owner</span></h1>
         <TabsList className="overflow-x-auto no-scrollbar max-w-full" aria-label="Owner sections">
-          {["dashboard", "menu", "tables", "settings", "staff", "screens", "setup"].map((t) => (
-            <TabsTrigger key={t} value={t} className="shrink-0">{t === "tables" ? "Tables & QR" : t}</TabsTrigger>
+          {["dashboard", "menu", "promotions", "tables", "settings", "website", "promote", "staff", "screens", "setup"].map((t) => (
+            <TabsTrigger key={t} value={t} className="shrink-0 min-h-11 px-3.5">{t === "tables" ? "Tables & QR" : t === "website" ? "Website & embed" : t === "promote" ? "Promote" : t}</TabsTrigger>
           ))}
         </TabsList>
         <span className="ml-auto text-sm text-stone-500 tabular-nums">Setup: {doneCount} of 10 done</span>
       </header>
       {msg && <p className="mx-4 mt-3 text-sm bg-red-50 border border-red-200 text-red-800 rounded-xl px-3.5 py-2.5 animate-rise">{msg}</p>}
-      <div className="p-4 max-w-6xl mx-auto">
+      <div className="p-4 max-w-6xl mx-auto w-full min-w-0">
         <TabsContent value="dashboard"><DashboardTab state={state} /></TabsContent>
         <TabsContent value="menu"><MenuTab state={state} act={act} ask={ask} /></TabsContent>
+        <TabsContent value="promotions"><PromotionsTab state={state} act={act} ask={ask} /></TabsContent>
         <TabsContent value="tables"><TablesTab state={state} act={act} ask={ask} /></TabsContent>
         <TabsContent value="settings"><SettingsTab state={state} act={act} setMsg={setMsg} /></TabsContent>
+        <TabsContent value="website"><WebsiteTab state={state} act={act} /></TabsContent>
+        <TabsContent value="promote"><PromoteTab state={state} act={act} ask={ask} /></TabsContent>
         <TabsContent value="staff"><StaffTab state={state} act={act} ask={ask} /></TabsContent>
         <TabsContent value="screens"><ScreensTab state={state} act={act} ask={ask} /></TabsContent>
         <TabsContent value="setup"><SetupTab state={state} act={act} onGo={setTab} /></TabsContent>

@@ -1,7 +1,7 @@
 "use client";
 import { money } from "@/components/shared/format";
 import { cardCls, sectionTitleCls } from "@/components/shared/primitives";
-import type { MenuCategory, MenuItem } from "@/lib/client/types";
+import { unitPriceOf, type MenuCategory, type MenuItem } from "@/lib/client/types";
 
 export type PosCartLine = { itemId: number; qty: number };
 
@@ -28,7 +28,7 @@ export function PosMenuGrid({ menu, cart, onAdd }: {
                     </span>
                   )}
                   <div className="text-sm font-medium leading-snug min-h-10">{i.name}</div>
-                  <div className="text-sm text-stone-500 tabular-nums">{money(i.priceCents)}</div>
+                  <div className="text-sm text-stone-500 tabular-nums">{i.promo ? <><span className="line-through mr-1.5">{money(i.priceCents)}</span><span className="text-red-700 font-medium">{money(unitPriceOf(i))}</span></> : money(i.priceCents)}</div>
                 </button>
               );
             })}

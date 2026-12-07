@@ -1,4 +1,4 @@
-import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
+import { sqliteTable, integer, text, real } from "drizzle-orm/sqlite-core";
 
 export const restaurants = sqliteTable("restaurants", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -20,6 +20,25 @@ export const restaurants = sqliteTable("restaurants", {
   perimeterLng: text("perimeter_lng").notNull().default(""),
   perimeterRadiusM: integer("perimeter_radius_m").notNull().default(100),
   orderReviewMode: text("order_review_mode").notNull().default("auto"), // auto | manual
+  // Temporary testing bypass (owner-controlled, default OFF): while ON,
+  // staff enter by tapping their name — no PIN, no paired device.
+  testingMode: integer("testing_mode").notNull().default(0),
+  // Platform admin suspension (scope §24): suspended = site shows a
+  // closed notice, staff/owner locked out, data kept.
+  status: text("status").notNull().default("active"), // active | suspended
+  // Per-restaurant AI assistant (scope §25): owner toggle, default OFF.
+  assistantEnabled: integer("assistant_enabled").notNull().default(0),
+  // Platform / tenant fields (scope §20): every restaurant is a tenant,
+  // resolved by subdomain slug or verified custom domain.
+  logoUrl: text("logo_url").notNull().default(""),
+  themePreset: text("theme_preset").notNull().default("classic"), // classic | modern | bold
+  cuisine: text("cuisine").notNull().default(""),
+  area: text("area").notNull().default(""),
+  listed: integer("listed").notNull().default(0), // 1 = public on the marketplace
+  hoursJson: text("hours_json").notNull().default("{}"), // { open: "11:00", close: "23:00" } in the restaurant's timezone
+  customDomain: text("custom_domain").notNull().default(""),
+  domainVerified: integer("domain_verified").notNull().default(0),
+  domainToken: text("domain_token").notNull().default(""),
   deliveryJson: text("delivery_json").notNull().default("{}"),
   splitJson: text("split_json").notNull().default("{}"),
   setupJson: text("setup_json").notNull().default("{}"),
@@ -73,7 +92,35 @@ export const menuItems = sqliteTable("menu_items", {
   is86ed: integer("is_86ed").notNull().default(0),
   active: integer("active").notNull().default(1),
   tags: text("tags").notNull().default("[]"),
+  // Dish flags (scope §22): Chef's special is a standing flag; "New" lasts
+  // until newUntil (ms epoch) and drops automatically after it passes.
+  isChefSpecial: integer("is_chef_special").notNull().default(0),
+  newUntil: integer("new_until"),
   sortOrder: integer("sort_order").notNull().default(0),
+});
+
+// Scheduled menu promotions (scope §22) — NOT the marketplace Featured
+// table above. A promotion targets one item or a whole category and sets a
+// special price or a % off. Schedule is restaurant-local: weekdays (JS
+// 0=Sun..6=Sat, empty = every day), an optional date range stored as local
+// YYYY-MM-DD strings, and an optional time window in minutes of day.
+// No schedule at all = always on until the owner turns it off.
+export const menuPromotions = sqliteTable("menu_promotions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  restaurantId: integer("restaurant_id").notNull(),
+  name: text("name").notNull(),
+  targetType: text("target_type").notNull(), // item | category
+  itemId: integer("item_id"),
+  categoryId: integer("category_id"),
+  kind: text("kind").notNull(), // price | percent
+  value: integer("value").notNull(), // special price cents, or percent off 1..90
+  daysJson: text("days_json").notNull().default("[]"),
+  startDate: text("start_date").notNull().default(""),
+  endDate: text("end_date").notNull().default(""),
+  startMin: integer("start_min"),
+  endMin: integer("end_min"),
+  active: integer("active").notNull().default(1),
+  createdAt: integer("created_at").notNull(),
 });
 
 export const modifierGroups = sqliteTable("modifier_groups", {
@@ -110,6 +157,12 @@ export const diningTables = sqliteTable("dining_tables", {
   groupId: integer("group_id"),
   needsClearing: integer("needs_clearing").notNull().default(0),
   active: integer("active").notNull().default(1),
+  // Visual floor plan (scope §14): position within the table's section
+  // zone, as percentages (0-100) so the plan renders at any width.
+  // Null = not placed yet; the plan auto-arranges unplaced tables.
+  posX: real("pos_x"),
+  posY: real("pos_y"),
+  shape: text("shape").notNull().default("rect"), // rect | round | square
 });
 
 export const tableSessions = sqliteTable("table_sessions", {
@@ -154,7 +207,7 @@ export const orders = sqliteTable("orders", {
   restaurantId: integer("restaurant_id").notNull(),
   sessionId: integer("session_id"),
   kind: text("kind").notNull().default("dinein"), // dinein | pos | web-pickup | web-delivery
-  status: text("status").notNull().default("pending"), // pending | in_kitchen | served | completed | rejected | cancelled
+  status: text("status").notNull().default("pending"), // awaiting_payment (website, pay-first) | pending | in_kitchen | served | completed | rejected | cancelled
   idempotencyKey: text("idempotency_key").notNull().unique(),
   guestName: text("guest_name").notNull().default("Guest"),
   deviceId: text("device_id"),
@@ -270,6 +323,37 @@ export const screens = sqliteTable("screens", {
   lastSeenAt: integer("last_seen_at"),
 });
 
+// Paired-device credentials (scope §21): pairing a screen issues the device
+// a long-lived credential; only its SHA-256 hash is stored. A staff PIN is
+// accepted only from a device holding a live (not revoked) credential for
+// the same tenant.
+export const pairedDevices = sqliteTable("paired_devices", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  restaurantId: integer("restaurant_id").notNull(),
+  screenId: integer("screen_id"),
+  tokenHash: text("token_hash").notNull(),
+  name: text("name").notNull(),
+  role: text("role").notNull(), // scope: staff | kitchen | pos | owner
+  createdAt: integer("created_at").notNull(),
+  lastSeenAt: integer("last_seen_at"),
+  revokedAt: integer("revoked_at"),
+});
+
+// Featured placements on the platform marketplace (scope §20). A paid
+// boost with a time window; while active the tenant sorts first in the
+// marketplace and appears in the Featured rail, with a Featured tag.
+export const promotions = sqliteTable("promotions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  restaurantId: integer("restaurant_id").notNull(),
+  planDays: integer("plan_days").notNull(),
+  amountCents: integer("amount_cents").notNull(),
+  status: text("status").notNull().default("active"), // active | cancelled | expired
+  startsAt: integer("starts_at").notNull(),
+  endsAt: integer("ends_at").notNull(),
+  paymentId: integer("payment_id"),
+  createdAt: integer("created_at").notNull(),
+});
+
 export const auditLog = sqliteTable("audit_log", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   restaurantId: integer("restaurant_id").notNull(),
@@ -279,4 +363,47 @@ export const auditLog = sqliteTable("audit_log", {
   entityId: integer("entity_id"),
   detail: text("detail").notNull().default(""),
   createdAt: integer("created_at").notNull(),
+});
+
+// Platform administration (scope §24): the operator's own accounts and
+// sessions — fully separate from tenant staff. A platform admin is never
+// a member of any tenant, and no tenant credential opens this layer.
+export const platformAdmins = sqliteTable("platform_admins", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  email: text("email").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  createdAt: integer("created_at").notNull(),
+});
+
+export const platformSessions = sqliteTable("platform_sessions", {
+  token: text("token").primaryKey(),
+  adminId: integer("admin_id").notNull(),
+  createdAt: integer("created_at").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+});
+
+export const platformAudit = sqliteTable("platform_audit", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  adminEmail: text("admin_email").notNull(),
+  action: text("action").notNull(),
+  detail: text("detail").notNull().default(""),
+  createdAt: integer("created_at").notNull(),
+});
+
+// Per-tenant assistant knowledge documents (scope §25): a compact text
+// document per restaurant, stored server-side and rebuilt whenever the
+// tenant's menu, promotions or settings change (or when stale). The
+// assistant for a restaurant only ever receives its own document.
+export const assistantDocs = sqliteTable("assistant_docs", {
+  restaurantId: integer("restaurant_id").primaryKey(),
+  doc: text("doc").notNull(),
+  builtAt: integer("built_at").notNull(),
+});
+
+// Public-cache versions (scope §26): per-tenant + marketplace counters
+// bumped by the service write paths; public payloads memoize against
+// (version, minute bucket).
+export const cacheVersions = sqliteTable("cache_versions", {
+  key: text("key").primaryKey(),
+  version: integer("version").notNull().default(1),
 });

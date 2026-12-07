@@ -24,15 +24,17 @@ Runs as systemd unit `tabletap` (PORT=3200, HOSTNAME=127.0.0.1 behind nginx,
 data in `~/tabletap/data`). Public: https://ontable.duckdns.org ·
 Tailscale: http://100.98.140.23:3200 (via nginx).
 
-## Demo logins (Ember & Oak, Regina)
-Rotated 2026-12-06 when the app went public on DuckDNS — the original seeded
-values (owner password `ember2026`, PINs 1001/2002/3003/4004, guest token
-`eo7-t5-hd54`) are dead and must never be restored.
-- Owner: owner@emberandoak.ca / EmberOak-Maple-7429! — or owner PIN 7319
-- Manager PIN 4826 · Server PIN 9154 · Kitchen PIN 6083
-- Guest demo table: /t/t5-xJzdy7441OZt39iVQ7jx4Q (Table 5). Open its session on the Staff screen first.
+## Platform (scope §20)
+One deployment, many restaurants. The tenant is resolved from the Host:
+`<slug>.ontable.duckdns.org`, or the tenant's verified custom domain;
+the platform host itself serves the marketplace at `/` and `/admin`
+(platform PIN in `PLATFORM_ADMIN_PIN`). A tenant's ordering site also
+lives at `/site/<slug>` and its embed widget at `/embed/<slug>` on the
+platform host. Note: DuckDNS on this account cannot create wildcard
+subdomains, so `<slug>.ontable.duckdns.org` does not resolve in public
+DNS yet — tenant hosts are proven with Host-header requests against the
+live server; `/site/<slug>` is the always-on public path.
 
-⚠️ Demo credentials for a demo deployment. `lib/seed.ts` seeds these same
-rotated values and generates fresh high-entropy QR tokens on every seed.
-Before any real restaurant use, create real staff accounts and disable
-seeding — do not treat the demo logins as production defaults.
+## Demo logins
+
+Demo logins are kept privately by the owner — not stored in this repo.

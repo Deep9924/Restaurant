@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { btnDark, btnSmOutline, cardCls, inputCls } from "@/components/shared/primitives";
+import { FloorPlanEditor } from "@/components/owner/FloorPlanEditor";
 import type { AskFn, OwnerState } from "@/lib/client/types";
 import type { OwnerActFn } from "@/components/owner/types";
 
@@ -10,7 +11,7 @@ export function TablesTab({ state, act, ask }: { state: OwnerState; act: OwnerAc
   return (
     <div className="grid gap-4">
       <div className={`${cardCls} p-5`}>
-        <div className="flex items-center mb-3"><h2 className="font-display text-lg">Tables</h2>
+        <div className="flex items-center mb-3"><h2 className="font-display text-base">Tables</h2>
           <a href="/owner/qr-print" target="_blank" className={`${btnSmOutline} ml-auto`}>Print QR stands sheet</a></div>
         <div className="grid gap-2 text-sm">
           {state.tables.filter((t) => t.active === 1).map((t) => (
@@ -25,13 +26,14 @@ export function TablesTab({ state, act, ask }: { state: OwnerState; act: OwnerAc
           ))}
         </div>
         <div className="flex flex-wrap gap-2 mt-3 text-sm">
-          <input value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} placeholder="Label e.g. 9" className={`${inputCls} !w-28`} />
-          <input value={form.seats} onChange={(e) => setForm({ ...form, seats: e.target.value })} placeholder="Seats" inputMode="numeric" className={`${inputCls} !w-24`} />
-          <input value={form.section} onChange={(e) => setForm({ ...form, section: e.target.value })} placeholder="Section" className={inputCls} />
+          <input value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} placeholder="Label e.g. 9" aria-label="Table label" className={`${inputCls} !w-28`} />
+          <input value={form.seats} onChange={(e) => setForm({ ...form, seats: e.target.value })} placeholder="Seats" aria-label="Seats" inputMode="numeric" className={`${inputCls} !w-24`} />
+          <input value={form.section} onChange={(e) => setForm({ ...form, section: e.target.value })} placeholder="Section" aria-label="Section" className={inputCls} />
           <button onClick={() => { act({ action: "addTable", label: form.label, seats: Number(form.seats), section: form.section }); setForm({ label: "", seats: "4", section: "Dining room" }); }} className={btnDark}>Add table</button>
         </div>
         <p className="text-xs text-stone-400 mt-2">QR codes are printed once and stay the same. “Replace QR code” is only for a lost or damaged stand — the old code stops working.</p>
       </div>
+      <FloorPlanEditor state={state} act={act} />
     </div>
   );
 }

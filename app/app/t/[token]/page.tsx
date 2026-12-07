@@ -9,6 +9,9 @@ import { notifyError, notifySuccess } from "@/components/shared/notify";
 import { MenuHero } from "@/components/guest/MenuHero";
 import { GuestNav, type GuestView } from "@/components/guest/GuestNav";
 import { CategoryRail } from "@/components/guest/CategoryRail";
+import { MenuSections } from "@/components/guest/MenuSections";
+import { MenuSearch, MENU_SEARCH_MIN_ITEMS } from "@/components/guest/MenuSearch";
+import AssistantChat from "@/components/guest/AssistantChat";
 import { DishCard } from "@/components/guest/DishCard";
 import { ItemSheet } from "@/components/guest/ItemSheet";
 import { CartBar } from "@/components/guest/CartBar";
@@ -129,7 +132,7 @@ export default function GuestPage() {
   /** Card quick controls for option-free dishes: key null = add a plain line. */
   const quickQty = (item: MenuItem, key: string | null, qty: number) => {
     if (key) { setLineQty(key, qty); return; }
-    addLine({ key: `${item.id}-plain`, itemId: item.id, name: item.name, unitCents: item.priceCents, qty, modifierIds: [], modifierNames: [], instructions: "", allergenNote: "" });
+    addLine({ key: `${item.id}-plain`, itemId: item.id, name: item.name, unitCents: item.effectivePriceCents ?? item.priceCents, qty, modifierIds: [], modifierNames: [], instructions: "", allergenNote: "" });
   };
   const plainKeyFor = (item: MenuItem): string | null => {
     if (item.modifierGroups.length > 0) return null;
@@ -145,7 +148,7 @@ export default function GuestPage() {
     for (const i of order.items) {
       const item = i.menuItemId ? itemById.get(i.menuItemId) : undefined;
       if (!item || item.is86ed === 1) { skipped.push(i.nameSnapshot); continue; }
-      const modIds: number[] = []; const modNames: string[] = []; let unit = item.priceCents; let okLine = true;
+      const modIds: number[] = []; const modNames: string[] = []; let unit = item.effectivePriceCents ?? item.priceCents; let okLine = true;
       for (const m of i.modifiers) {
         let found: { id: number; name: string; priceDeltaCents: number } | undefined;
         for (const g of item.modifierGroups) { found = g.options.find((o) => o.name === m.name) ?? found; if (found) break; }
@@ -183,13 +186,19 @@ export default function GuestPage() {
   const editingItem = editingLine ? itemById.get(editingLine.itemId) ?? null : null;
 
   return (
-    <main className={`max-w-md mx-auto min-h-screen bg-[#faf8f5] ${view === "menu" && cart.length > 0 ? "pb-28" : "pb-16"}`}>
+    <main data-preset={r.themePreset ?? "classic"} className={`max-w-md mx-auto min-h-screen bg-[#faf8f5] ${view === "menu" && cart.length > 0 ? "pb-28" : "pb-16"}`}>
       <MenuHero restaurant={r} tableLabel={state.tableLabel} sessionOpen={sessionOpen} msg={msg} />
       <GuestNav view={view} dueCents={state.bill?.dueCents ?? 0} onView={setView} onCallWaiter={callWaiter} />
 
       {view === "menu" && (
         <>
+          {state.menu.reduce((a, c) => a + c.items.length, 0) >= MENU_SEARCH_MIN_ITEMS && (
+            <MenuSearch scopeParam={`t=${token}`} onPick={(id) => { const it = itemById.get(id); if (it) setDetail(it); }} />
+          )}
           <CategoryRail menu={state.menu} activeCat={activeCat} brand={brand} onSelect={setActiveCat} />
+          <MenuSections menu={state.menu} canOrder={sessionOpen}
+            inCartQty={inCartQty} plainKeyFor={plainKeyFor} onOpen={setDetail}
+            onQuickQty={(item, key, qty) => quickQty(item, key, qty)} />
           {state.menu.map((c) => (
             <section key={c.id} id={`cat-${c.id}`} className="px-4 mt-6 scroll-mt-20">
               <h2 className="font-display text-[22px] leading-tight mb-3">{c.name}</h2>
@@ -220,6 +229,10 @@ export default function GuestPage() {
 
       {view === "menu" && cart.length > 0 && (
         <CartBar cartCount={cartCount} cartTotal={cartTotal} brand={brand} onReview={() => setCartOpen(true)} />
+      )}
+      {r.assistantEnabled && (
+        <AssistantChat restaurantName={r.name} brand={brand} scopeParam={`t=${token}`}
+          onPick={(id) => { const it = itemById.get(id); if (it) setDetail(it); }} />
       )}
 
       {cartOpen && cart.length > 0 && (

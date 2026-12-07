@@ -7,7 +7,7 @@ import { getOwnerView, ownerAction } from "@/lib/services/owner";
 
 export async function GET() {
   const g = await requireOwner(); if (g.err) return g.err;
-  return NextResponse.json(await getOwnerView());
+  return NextResponse.json(await getOwnerView(g.staff), { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(req: NextRequest) {

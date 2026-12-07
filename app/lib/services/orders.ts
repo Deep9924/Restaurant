@@ -3,6 +3,7 @@ import { getDb } from "@/lib/db/client";
 import * as T from "@/lib/db/schema";
 import { now } from "@/lib/core/time";
 import { calcTax } from "@/lib/core/tax";
+import { activePromotions, bestPromoFor } from "@/lib/services/promos";
 
 export interface CartLine { itemId: number; qty: number; modifierIds: number[]; instructions?: string; allergenNote?: string }
 // Prices a cart entirely from the database. Every modifier must belong to a
@@ -13,12 +14,23 @@ export interface CartLine { itemId: number; qty: number; modifierIds: number[]; 
 // has no modifier picker and staff are the approver at the counter.
 export async function priceCart(restaurantId: number, lines: CartLine[], enforceRequired = true) {
   const db = getDb();
+  // Scheduled promotions (scope §22) are priced here, server-side, in the
+  // restaurant's timezone — the same computation menuFull shows the guest,
+  // so the card price and the charged price can never drift apart. A
+  // promotion discounts the dish's base price; modifier picks are added
+  // after, undiscounted.
+  const rRow = (await db.select().from(T.restaurants).where(eq(T.restaurants.id, restaurantId)).limit(1))[0];
+  const promos = rRow ? await activePromotions(rRow) : [];
   const priced: { item: typeof T.menuItems.$inferSelect; qty: number; unitCents: number; mods: { name: string; priceDeltaCents: number }[]; instructions: string; allergenNote: string }[] = [];
   for (const line of lines) {
     const item = (await db.select().from(T.menuItems).where(eq(T.menuItems.id, line.itemId)).limit(1))[0];
     if (!item || item.active !== 1) throw new Error("An item is no longer available");
+    // Tenant isolation (scope §20): a cart priced for one restaurant can
+    // never contain another restaurant's items, even by guessing ids.
+    if (item.restaurantId !== restaurantId) throw new Error("An item is no longer available");
     if (item.is86ed === 1) throw new Error(`${item.name} just sold out — remove it and resubmit`);
-    let unit = item.priceCents; const mods: { name: string; priceDeltaCents: number }[] = [];
+    const best = bestPromoFor(promos, item);
+    let unit = best ? best.priceCents : item.priceCents; const mods: { name: string; priceDeltaCents: number }[] = [];
     const wanted = [...new Set((line.modifierIds ?? []).map(Number).filter((n) => Number.isFinite(n)))];
     if (wanted.length || enforceRequired) {
       const groups = await db.select().from(T.modifierGroups).where(eq(T.modifierGroups.itemId, item.id));
@@ -52,6 +64,10 @@ export async function insertOrder(args: {
   deviceId?: string | null; idempotencyKey: string; lines: CartLine[]; flags?: string[]; tableLabel?: string;
   deliveryFeeCents?: number; courierCostCents?: number; deliveryProvider?: string | null; deliveryJson?: string; placedByStaffId?: number | null;
   autoApproveBy?: number | null; autoAccept?: boolean; enforceRequired?: boolean;
+  /** Website orders are pay-first: they are created in `awaiting_payment`,
+      a state no kitchen board or approval list reads. The caller promotes
+      the order only after its payment succeeds. */
+  awaitingPayment?: boolean;
 }) {
   const db = getDb();
   const existing = await db.select().from(T.orders).where(eq(T.orders.idempotencyKey, args.idempotencyKey)).limit(1);
@@ -64,16 +80,18 @@ export async function insertOrder(args: {
   try {
     [order] = await db.insert(T.orders).values({
       restaurantId: args.restaurant.id, sessionId: args.sessionId, kind: args.kind,
+      // awaitingPayment (website orders) parks the order where neither the
+      // kitchen nor staff approvals can see it until it is paid. Otherwise:
       // autoAccept (orderReviewMode=auto) fires the order straight to the
       // kitchen with no approver; autoApproveBy is a staff member approving
       // (POS/manual orders). Otherwise the order waits as pending.
-      status: args.autoApproveBy || args.autoAccept ? "in_kitchen" : "pending",
+      status: args.awaitingPayment ? "awaiting_payment" : args.autoApproveBy || args.autoAccept ? "in_kitchen" : "pending",
       idempotencyKey: args.idempotencyKey, guestName: args.guestName, deviceId: args.deviceId ?? null,
       subtotalCents: subtotal, gstCents: tax.gstCents, pstCents: tax.pstCents, taxCents: tax.taxCents,
       deliveryFeeCents: args.deliveryFeeCents ?? 0, courierCostCents: args.courierCostCents ?? 0, deliveryProvider: args.deliveryProvider ?? null,
       deliveryJson: args.deliveryJson ?? "{}", flagsJson: JSON.stringify(args.flags ?? []),
       tableLabel: args.tableLabel ?? "", placedByStaffId: args.placedByStaffId ?? null,
-      createdAt: now(), approvedBy: args.autoApproveBy ?? null, approvedAt: args.autoApproveBy || args.autoAccept ? now() : null,
+      createdAt: now(), approvedBy: args.autoApproveBy ?? null, approvedAt: !args.awaitingPayment && (args.autoApproveBy || args.autoAccept) ? now() : null,
     }).returning();
   } catch (e) {
     // Concurrent double-submit: the unique idempotency key lost the race.

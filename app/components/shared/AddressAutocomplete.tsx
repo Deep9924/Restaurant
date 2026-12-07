@@ -70,6 +70,8 @@ export function AddressAutocomplete({ value, onChange, onPick, biasLat, biasLng,
   return (
     <div className="relative">
       <input
+        id="delivery-address"
+        aria-label="Delivery address"
         value={value}
         onChange={(e) => { onChange(e.target.value); }}
         onFocus={() => { if (suggestions.length) setOpen(true); }}
@@ -77,12 +79,13 @@ export function AddressAutocomplete({ value, onChange, onPick, biasLat, biasLng,
         placeholder={placeholder ?? "Delivery address"}
         className={`${inputCls} w-full`}
         autoComplete="street-address"
+        name="street-address"
       />
       {open && suggestions.length > 0 && (
         <ul className="absolute z-20 inset-x-0 top-full mt-1 bg-white border border-stone-200 rounded-xl shadow-lg overflow-hidden text-sm">
           {suggestions.map((s, i) => (
             <li key={`${s.address}-${i}`}>
-              <button type="button" className="w-full text-left px-3.5 py-2.5 hover:bg-stone-50 active:bg-stone-100"
+              <button type="button" className="w-full min-h-11 flex items-center text-left px-3.5 py-2.5 hover:bg-stone-50 active:bg-stone-100"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => { onPick(s); setOpen(false); }}>
                 {s.address}
@@ -91,7 +94,7 @@ export function AddressAutocomplete({ value, onChange, onPick, biasLat, biasLng,
           ))}
         </ul>
       )}
-      <p className="text-[11px] text-stone-400 mt-1">Address suggestions © OpenStreetMap contributors</p>
+      <p className="text-[11px] text-stone-500 mt-1">Address suggestions © OpenStreetMap contributors</p>
     </div>
   );
 }

@@ -9,9 +9,11 @@ import { money } from "@/components/shared/format";
 import { btnSmOutline, SkeletonRows } from "@/components/shared/primitives";
 import { PinLogin } from "@/components/shared/PinLogin";
 import { OfflineBanner } from "@/components/shared/OfflineBanner";
+import { TestingBanner } from "@/components/shared/TestingBanner";
 import { ConfirmDialog, PinConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { WaiterCalls } from "@/components/staff/WaiterCalls";
 import { PendingOrders } from "@/components/staff/PendingOrderCard";
+import { AwaitingPayment } from "@/components/staff/AwaitingPayment";
 import { FloorGrid } from "@/components/staff/FloorGrid";
 import { SessionPanel } from "@/components/staff/SessionPanel";
 import { RewardRedeem } from "@/components/staff/RewardRedeem";
@@ -60,9 +62,10 @@ export default function StaffPage() {
   return (
     <main className="min-h-screen bg-stone-50">
       <OfflineBanner />
+      {state.testingMode && <TestingBanner />}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200 px-4 py-2.5 flex items-center gap-3">
-        <h1 className="font-display text-[22px]">Floor</h1>
-        <span className="text-sm text-stone-500">{staff.name} · <span className="capitalize">{staff.role}</span></span>
+        <h1 className="font-display text-xl">Floor</h1>
+        <span className="text-[13px] text-stone-500">{staff.name} · <span className="capitalize">{staff.role}</span></span>
         <span className="ml-auto flex gap-2">
           <a href="/pos" className={btnSmOutline}>POS</a>
           <a href="/kitchen" className={btnSmOutline}>Kitchen</a>
@@ -73,10 +76,11 @@ export default function StaffPage() {
 
       {/* Mobile order: calls → approvals → floor → table panel → redeem.
           Desktop: panel + redeem sit in the right column. */}
-      <div className="grid lg:grid-cols-[1fr_380px] gap-4 p-4 items-start">
+      <div className="grid md:grid-cols-[1fr_340px] lg:grid-cols-[1fr_380px] gap-4 p-4 items-start">
         <div>
           <WaiterCalls calls={state.calls} act={act} />
           <PendingOrders orders={state.pendingOrders} act={act} onBlock={setBlockTarget} />
+          <AwaitingPayment orders={state.awaitingPayment ?? []} />
           <FloorGrid floor={state.floor} selectedId={selected?.primaryTableId ?? null} combineSel={combineSel} combineMode={combineMode}
             onSelect={setSelected}
             onToggleCombineMode={() => { setCombineMode((m) => !m); setCombineSel([]); }}
@@ -84,7 +88,7 @@ export default function StaffPage() {
             onCombineRequest={() => setCombineOpen(true)} onClearCombine={() => setCombineSel([])} />
         </div>
 
-        <div className="grid gap-4 lg:sticky lg:top-[68px]">
+        <div className="grid gap-4 md:sticky md:top-[68px]">
           <SessionPanel state={state} selected={selected} act={act}
             onRequestClose={() => { setKeepCombined(false); setCloseOpen(true); }}
             onWriteOff={setWriteOffShare} onSeparate={setSeparateTarget} />

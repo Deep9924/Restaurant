@@ -15,28 +15,28 @@ export function SessionPanel({ state, selected, act, onRequestClose, onWriteOff,
   const [moveTarget, setMoveTarget] = useState("");
   const [moveMsg, setMoveMsg] = useState("");
   return (
-    <aside className={`${cardCls} p-5`}>
+    <aside className={`${cardCls} p-4`}>
       {!selected && (
         <div className="text-center py-4">
-          <p className="font-display text-lg mb-1">No table selected</p>
-          <p className="text-sm text-stone-500">Select a table to open its session, move it, or close it out.</p>
+          <p className="font-display text-base mb-1">No table selected</p>
+          <p className="text-[13px] text-stone-500">Select a table to open its session, move it, or close it out.</p>
         </div>
       )}
       {selected && (
         <div className="text-sm grid gap-4">
           <div>
-            <div className="font-display text-[26px] leading-tight">{selected.label}</div>
+            <div className="font-display text-[22px] leading-tight">{selected.label}</div>
             <div className="text-stone-500 mt-0.5">{selected.members.length > 1 ? `Combined tables ${selected.members.map((m) => m.label).join(" + ")} · one session, one bill` : `${selected.section} · ${selected.members[0]?.seats ?? 0} seats`}</div>
           </div>
           {!selected.sessionId && (
-            <button onClick={() => act({ action: "openSession", tableId: selected.primaryTableId }, "Open session")} className="w-full min-h-12 rounded-xl bg-stone-900 text-white font-semibold transition duration-150 hover:bg-stone-800 active:scale-[0.98]">Open session</button>
+            <button onClick={() => act({ action: "openSession", tableId: selected.primaryTableId }, "Open session")} className="w-full min-h-12 rounded-xl bg-stone-900 text-white text-[15px] font-semibold transition duration-150 hover:bg-stone-800 active:scale-[0.98]">Open session</button>
           )}
           {selected.needsClearing && (
             <button onClick={async () => { for (const m of selected.members) await act({ action: "clearTable", tableId: m.id }, "Clear table"); }} className={`${btnOutline} w-full`}>Mark cleared</button>
           )}
           {selected.sessionId && (
             <>
-              <div className="flex justify-between items-baseline border-y border-stone-100 py-3"><span className="text-stone-500">Bill due</span><span className="font-semibold text-xl tabular-nums">{money(selected.dueCents)}</span></div>
+              <div className="flex justify-between items-baseline border-y border-stone-100 py-3"><span className="text-stone-500">Bill due</span><span className="font-semibold text-lg tabular-nums">{money(selected.dueCents)}</span></div>
               {selected.shares.filter((s) => s.status === "open").map((s) => (
                 <div key={s.id} className="flex items-center justify-between gap-2 border border-stone-200 rounded-xl px-3 py-2.5">
                   <span>Share · {s.label} — <span className="tabular-nums font-medium">{money(s.amountCents)}</span></span>
@@ -92,7 +92,7 @@ export function SessionPanel({ state, selected, act, onRequestClose, onWriteOff,
               {selected.dueCents > 0 && (
                 <p className="text-stone-500 leading-relaxed">The bill is still open. Guests can pay from their phones, cash can be confirmed above, and open shares can be written off — the session can close once the balance is settled.</p>
               )}
-              <button onClick={onRequestClose} className="w-full min-h-12 rounded-xl border-2 border-stone-900 font-semibold transition duration-150 hover:bg-stone-900 hover:text-white active:scale-[0.98]">Close session</button>
+              <button onClick={onRequestClose} className="w-full min-h-12 rounded-xl border-2 border-stone-900 text-[15px] font-semibold transition duration-150 hover:bg-stone-900 hover:text-white active:scale-[0.98]">Close session</button>
             </>
           )}
         </div>

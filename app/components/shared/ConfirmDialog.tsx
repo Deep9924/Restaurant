@@ -41,7 +41,7 @@ export function PinConfirmDialog({ open, title, description, confirmLabel = "Con
         <input type="password" inputMode="numeric" value={pin} autoFocus
           onChange={(e) => setPin(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && pin) onSubmit(pin); }}
-          className="w-full border border-stone-300 rounded-xl px-3 py-3 text-center text-2xl tracking-[0.5em] bg-white outline-none transition focus:border-stone-500 focus:ring-2 focus:ring-stone-900/10" placeholder="••••" aria-label="Manager PIN" />
+          className="w-full border border-stone-300 rounded-xl px-3 py-3 text-center text-xl tracking-[0.5em] bg-white outline-none transition focus:border-stone-500 focus:ring-2 focus:ring-stone-900/10" placeholder="••••" aria-label="Manager PIN" />
         <DialogFooter>
           <button type="button" className={btnOutline} onClick={onClose}>Cancel</button>
           <button type="button" className={btnDanger} disabled={!pin} onClick={() => onSubmit(pin)}>{confirmLabel}</button>

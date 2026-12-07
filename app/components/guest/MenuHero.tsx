@@ -11,11 +11,11 @@ export function MenuHero({ restaurant: r, tableLabel, sessionOpen, msg }: {
     <>
       <header className="relative">
         {r.coverUrl
-          ? <img src={r.coverUrl} alt="" className="w-full h-52 object-cover" />
-          : <div className="w-full h-52" style={{ background: brand }} />}
+          ? <img src={r.coverUrl} alt="" className="w-full h-44 sm:h-52 object-cover" />
+          : <div className="w-full h-44 sm:h-52" style={{ background: brand }} />}
         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
         <div className="absolute inset-x-0 bottom-0 px-5 pb-9">
-          <h1 className="font-display text-4xl leading-tight text-white">{r.name}</h1>
+          <h1 className="font-display text-[28px] sm:text-[32px] leading-tight text-white">{r.name}</h1>
           <p className="text-sm text-white/85 mt-1">{r.tagline}</p>
         </div>
       </header>
@@ -23,7 +23,7 @@ export function MenuHero({ restaurant: r, tableLabel, sessionOpen, msg }: {
       <div className="px-4 -mt-5 relative z-10">
         <div className={`${cardCls} shadow-[0_8px_24px_rgba(28,25,23,0.10)] px-4 py-3.5 flex items-center gap-3`}>
           <div className="min-w-0">
-            <div className="font-display text-lg leading-tight">{tableLabel}</div>
+            <div className="font-display text-base leading-tight">{tableLabel}</div>
             <div className="text-xs text-stone-500 truncate">{r.address}</div>
           </div>
           <div className="ml-auto flex items-center gap-2 shrink-0">

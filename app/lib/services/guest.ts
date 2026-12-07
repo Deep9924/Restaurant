@@ -9,7 +9,8 @@ import { validTipPercent } from "@/lib/core/validation";
 import { tooManyHits } from "@/lib/api/ratelimit";
 import { ok, fail, type SvcResult } from "@/lib/api/respond";
 import { publicError } from "@/lib/api/errors";
-import { getRestaurant, orderReviewModeFor } from "@/lib/services/restaurants";
+import { restaurantById, orderReviewModeFor } from "@/lib/services/restaurants";
+import { resolveTenant } from "@/lib/services/tenancy";
 import { menuFull } from "@/lib/services/menu";
 import { insertOrder } from "@/lib/services/orders";
 import { sessionBill, simpleLabel } from "@/lib/services/sessions";
@@ -42,15 +43,27 @@ async function resolveTable(token: string) {
   return { table, sessionTableId, session };
 }
 
+/** The table decides which restaurant a guest page belongs to (the QR is
+    printed for that restaurant). On a tenant host (subdomain / custom
+    domain), a table from a different tenant reads as not found — one
+    tenant's QR links never resolve on another tenant's site. */
+async function tableRestaurant(res: { table: typeof T.diningTables.$inferSelect }) {
+  const t = await resolveTenant();
+  if (t.via !== "platform" && (!t.tenant || t.tenant.id !== res.table.restaurantId)) return null;
+  return restaurantById(res.table.restaurantId);
+}
+
 export async function getGuestView(token: string, deviceId: string): Promise<SvcResult> {
-  const r = await getRestaurant();
   const res = await resolveTable(token);
   if (!res) return fail(404, "Table not found");
+  const r = await tableRestaurant(res);
+  if (!r) return fail(404, "Table not found");
+  if (r.status === "suspended") return fail(403, "This restaurant is currently closed — please check back soon");
   const db = getDb();
   if (deviceId) await db.insert(T.deviceScans).values({ restaurantId: r.id, deviceId, tableId: res.table.id, createdAt: now() });
   const label = await simpleLabel(res.sessionTableId);
   const base = {
-    restaurant: { name: r.name, tagline: r.tagline, address: r.address, primaryColor: r.primaryColor, accentColor: r.accentColor, coverUrl: r.coverUrl, reviewUrl: r.reviewUrl, tipPresets: J<number[]>(r.tipPresets, [10, 15, 18, 20]), orderReviewMode: orderReviewModeFor(r) },
+    restaurant: { name: r.name, tagline: r.tagline, address: r.address, primaryColor: r.primaryColor, accentColor: r.accentColor, coverUrl: r.coverUrl, logoUrl: r.logoUrl, themePreset: r.themePreset, reviewUrl: r.reviewUrl, assistantEnabled: r.assistantEnabled === 1, tipPresets: J<number[]>(r.tipPresets, [10, 15, 18, 20]), orderReviewMode: orderReviewModeFor(r) },
     table: { id: res.table.id, label: res.table.label },
     tableLabel: label,
     menu: await menuFull(r.id),
@@ -89,9 +102,11 @@ export async function getGuestView(token: string, deviceId: string): Promise<Svc
 }
 
 export async function guestAction(token: string, body: Record<string, unknown>): Promise<SvcResult> {
-  const r = await getRestaurant();
   const res = await resolveTable(token);
   if (!res) return fail(404, "Table not found");
+  const r = await tableRestaurant(res);
+  if (!r) return fail(404, "Table not found");
+  if (r.status === "suspended") return fail(403, "This restaurant is currently closed — please check back soon");
   const db = getDb();
   const { session } = res;
   const action = body.action as string;

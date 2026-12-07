@@ -14,7 +14,7 @@ export function PosCartPanel({ cart, flat, floor, tableId, total, lastOrder, onT
 }) {
   return (
     <aside className={`${cardCls} p-5 lg:sticky lg:top-[68px] text-sm`}>
-      <h2 className="font-display text-lg mb-3">Current order</h2>
+      <h2 className="font-display text-[15px] mb-3">Current order</h2>
       <div className="mb-3"><span className="block text-sm font-medium text-stone-700 mb-1.5">For</span>
         <Select value={tableId || "counter"} onValueChange={(v) => onTable(v === "counter" ? "" : v)}>
           <SelectTrigger aria-label="Order destination">
@@ -41,7 +41,7 @@ export function PosCartPanel({ cart, flat, floor, tableId, total, lastOrder, onT
           </div>;
         })}
       </div>
-      <div className="flex justify-between items-baseline font-semibold border-t border-stone-100 mt-3 pt-3"><span>Items total <span className="block text-xs font-normal text-stone-400">Tax is added on the bill</span></span><span className="text-lg tabular-nums">{money(total)}</span></div>
+      <div className="flex justify-between items-baseline font-semibold border-t border-stone-100 mt-3 pt-3"><span>Items total <span className="block text-xs font-normal text-stone-400">Tax is added on the bill</span></span><span className="text-base tabular-nums">{money(total)}</span></div>
       <button disabled={!cart.length} onClick={onPlace} className="w-full mt-3 min-h-12 rounded-xl bg-stone-900 text-white font-semibold transition duration-150 hover:bg-stone-800 active:bg-stone-700 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100">Send to kitchen</button>
       {lastOrder && (
         <div className="mt-4 border-t border-stone-100 pt-4 grid gap-2 animate-rise">

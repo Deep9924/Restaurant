@@ -6,11 +6,14 @@ import type { KdsOrder } from "@/lib/client/types";
 export function KdsOrderCard({ order: o, onBump, onBumpAll, onVoid }: { order: KdsOrder; onBump: (itemId: number) => void; onBumpAll: (order: KdsOrder) => void; onVoid?: (order: KdsOrder) => void }) {
   const queuedCount = o.items.filter((i) => i.status === "queued").length;
   return (
-    <article className="bg-[#221a15] border border-white/10 rounded-2xl p-4 shadow-[0_2px_8px_rgba(0,0,0,0.35)]">
-      <div className="flex items-center gap-2.5">
-        <span className="font-display text-[28px] leading-none">{o.tableLabel || (o.kind === "web-delivery" ? "Delivery" : o.kind === "web-pickup" ? "Pickup" : "Counter")}</span>
-        <span className="text-stone-400 text-sm truncate">{o.guestName}</span>
-        <span className={`ml-auto inline-flex items-center gap-1.5 text-sm px-2.5 py-1 rounded-full font-semibold tabular-nums shrink-0 ${timerClass(o.approvedAt ?? o.createdAt)}`}>
+    <article className="bg-[#221a15] border border-white/10 rounded-2xl p-4 shadow-[0_2px_8px_rgba(0,0,0,0.35)] min-w-0 w-full">
+      {/* Header wraps: title + guest ellipsize inside their cells, and
+          the timer / All done / Void move to a second line on narrow
+          cards instead of squeezing the row past the card edge. */}
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 min-w-0">
+        <span className="font-display text-2xl leading-none min-w-0 truncate">{o.tableLabel || (o.kind === "web-delivery" ? "Delivery" : o.kind === "web-pickup" ? "Pickup" : "Counter")}</span>
+        <span className="text-stone-400 text-[13px] truncate min-w-0">{o.guestName}</span>
+        <span className={`ml-auto inline-flex items-center gap-1.5 text-[13px] px-2 py-1 rounded-full font-semibold tabular-nums shrink-0 ${timerClass(o.approvedAt ?? o.createdAt)}`}>
           <IconClock className="w-4 h-4" />{elapsed(o.approvedAt ?? o.createdAt)}
         </span>
         {queuedCount > 1 && (
@@ -21,7 +24,7 @@ export function KdsOrderCard({ order: o, onBump, onBumpAll, onVoid }: { order: K
         )}
       </div>
       {o.courier?.label && (
-        <p className="text-sm text-stone-400 mt-2">Courier: <span className="text-stone-200 font-medium">{o.courier.label}</span>{o.courier.status ? ` · ${o.courier.status}` : ""}{o.courier.trackingToken ? ` · tracking ${o.courier.trackingToken}` : ""}</p>
+        <p className="text-[13px] text-stone-400 mt-2">Courier: <span className="text-stone-200 font-medium">{o.courier.label}</span>{o.courier.status ? ` · ${o.courier.status}` : ""}{o.courier.trackingToken ? ` · tracking ${o.courier.trackingToken}` : ""}</p>
       )}
       <ul className="mt-3.5 grid gap-2">
         {o.items.map((i) => (

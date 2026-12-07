@@ -7,6 +7,7 @@ import type { KdsOrder, StaffState } from "@/lib/client/types";
 import { SkeletonRows } from "@/components/shared/primitives";
 import { PinLogin } from "@/components/shared/PinLogin";
 import { OfflineBanner } from "@/components/shared/OfflineBanner";
+import { TestingBanner } from "@/components/shared/TestingBanner";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { KitchenBoard } from "@/components/kitchen/KitchenBoard";
 
@@ -43,6 +44,7 @@ export default function KitchenPage() {
   const canVoid = staff.role !== "kitchen";
   return (
     <main className="min-h-screen bg-[#171210] text-stone-50">
+      {state.testingMode && <TestingBanner />}
       <OfflineBanner />
       <KitchenBoard state={state} station={station} staffName={staff.name} onStation={setStation} onBump={bump} onBumpAll={bumpAll} onVoid={canVoid ? setVoidTarget : undefined} />
       <ConfirmDialog

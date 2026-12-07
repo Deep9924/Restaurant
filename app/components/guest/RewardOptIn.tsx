@@ -24,11 +24,11 @@ export function RewardOptIn({ post, reward, setReward }: { post: GuestPostFn; re
       <div className="font-semibold text-[15px]">Get a free appetizer on your next visit</div>
       <p className="text-xs text-stone-500 mt-1">Optional. Ordering never requires this — it is only for the reward.</p>
       <div className="grid gap-2.5 mt-3">
-        <input value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} placeholder="First name" className={inputCls} />
-        <input value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} placeholder="Phone or email" className={inputCls} />
+        <input value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} placeholder="First name" aria-label="First name" autoComplete="given-name" className={inputCls} />
+        <input value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} placeholder="Phone or email" aria-label="Phone or email" className={inputCls} />
         <div className="flex gap-2.5">
-          <input value={form.bm} onChange={(e) => setForm({ ...form, bm: e.target.value })} placeholder="Birthday month" inputMode="numeric" className={inputCls} />
-          <input value={form.bd} onChange={(e) => setForm({ ...form, bd: e.target.value })} placeholder="Day" inputMode="numeric" className={inputCls} />
+          <input value={form.bm} onChange={(e) => setForm({ ...form, bm: e.target.value })} placeholder="Birthday month" aria-label="Birthday month" inputMode="numeric" className={inputCls} />
+          <input value={form.bd} onChange={(e) => setForm({ ...form, bd: e.target.value })} placeholder="Day" aria-label="Birthday day" inputMode="numeric" className={inputCls} />
         </div>
         <label className="flex gap-2.5 text-[13px] leading-relaxed text-stone-600 items-start py-1">
           <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 w-5 h-5 shrink-0 accent-stone-900" />

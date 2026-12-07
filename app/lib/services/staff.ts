@@ -7,7 +7,7 @@ import { pinMatches, token, sha } from "@/lib/core/crypto";
 import { clientKey, isLocked, recordFailure, clearFailures } from "@/lib/api/ratelimit";
 import { ok, fail, type SvcResult } from "@/lib/api/respond";
 import { safeMessage } from "@/lib/api/errors";
-import { getRestaurant } from "@/lib/services/restaurants";
+import { restaurantById } from "@/lib/services/restaurants";
 import { menuFull } from "@/lib/services/menu";
 import { insertOrder } from "@/lib/services/orders";
 import { sessionBill, simpleLabel, groupMembers } from "@/lib/services/sessions";
@@ -15,7 +15,9 @@ import { audit } from "@/lib/services/audit";
 import type { StaffSafe } from "@/lib/services/auth";
 
 export async function getStaffView(staff: StaffSafe, stationFilter: string | null) {
-  const r = await getRestaurant();
+  // Tenant comes from the signed-in staff member, never from the Host —
+  // a staff login sees exactly their own restaurant's floor (scope §20).
+  const r = await restaurantById(staff.restaurantId);
   const db = getDb();
   const tables = await db.select().from(T.diningTables).where(eq(T.diningTables.restaurantId, r.id)).orderBy(T.diningTables.id);
   const floor = [];
@@ -47,9 +49,11 @@ export async function getStaffView(staff: StaffSafe, stationFilter: string | nul
       status = session.status === "paid" ? "paid" : pendingCount ? "waiting_approval" : dueCents > 0 ? "open_balance" : "ordering";
       if (openCallCount) status = "help";
     }
+    const primaryRow = members.find((m) => m.id === sessTableId) ?? t;
     floor.push({
       primaryTableId: sessTableId,
       label: await simpleLabel(sessTableId),
+      layout: { posX: primaryRow.posX, posY: primaryRow.posY, shape: primaryRow.shape },
       members: members.map((m) => ({ id: m.id, label: m.label, seats: m.seats, section: m.section, needsClearing: m.needsClearing })),
       section: t.section, status, sessionId: session?.id ?? null,
       sessionStatus: session?.status ?? null, pendingCount, openCallCount, dueCents,
@@ -70,15 +74,15 @@ export async function getStaffView(staff: StaffSafe, stationFilter: string | nul
       etaMin: (dj.etaMin as number) ?? null,
     };
   };
-  const pendingOrdersRaw = await db.select().from(T.orders).where(eq(T.orders.status, "pending")).orderBy(T.orders.id);
+  const pendingOrdersRaw = await db.select().from(T.orders).where(and(eq(T.orders.status, "pending"), eq(T.orders.restaurantId, r.id))).orderBy(T.orders.id);
   const pendingOrders = [];
   for (const o of pendingOrdersRaw) {
     const items = await db.select().from(T.orderItems).where(eq(T.orderItems.orderId, o.id));
     pendingOrders.push({ ...o, flags: J<string[]>(o.flagsJson, []), courier: courierOf(o), items: items.map((i) => ({ ...i, modifiers: J(i.modifiersJson, []) })) });
   }
-  const callsRaw = await db.select().from(T.waiterCalls).where(inArray(T.waiterCalls.status, ["open", "acknowledged"])).orderBy(T.waiterCalls.id);
+  const callsRaw = await db.select().from(T.waiterCalls).where(and(inArray(T.waiterCalls.status, ["open", "acknowledged"]), eq(T.waiterCalls.restaurantId, r.id))).orderBy(T.waiterCalls.id);
   // KDS: approved orders' items, grouped by station
-  const activeOrders = await db.select().from(T.orders).where(inArray(T.orders.status, ["in_kitchen", "served"])).orderBy(T.orders.id);
+  const activeOrders = await db.select().from(T.orders).where(and(inArray(T.orders.status, ["in_kitchen", "served"]), eq(T.orders.restaurantId, r.id))).orderBy(T.orders.id);
   const kds = [];
   for (const o of activeOrders) {
     let items = await db.select().from(T.orderItems).where(eq(T.orderItems.orderId, o.id));
@@ -87,11 +91,29 @@ export async function getStaffView(staff: StaffSafe, stationFilter: string | nul
     kds.push({ orderId: o.id, kind: o.kind, tableLabel: o.tableLabel, guestName: o.guestName, status: o.status, createdAt: o.createdAt, approvedAt: o.approvedAt, courier: courierOf(o), items: items.map((i) => ({ ...i, modifiers: J(i.modifiersJson, []) })) });
   }
   const stations = await db.select().from(T.stations).where(eq(T.stations.restaurantId, r.id)).orderBy(T.stations.sortOrder);
-  const pendingCash = await db.select().from(T.payments).where(eq(T.payments.status, "pending_cash"));
+  const pendingCash = await db.select().from(T.payments).where(and(eq(T.payments.status, "pending_cash"), eq(T.payments.restaurantId, r.id)));
+  // Website orders that have not been paid yet. They are listed here —
+  // clearly marked unpaid — so staff can see abandoned checkouts, but they
+  // are NOT kitchen tickets and NOT approval items: the queries above only
+  // read `pending` (approvals) and `in_kitchen`/`served` (KDS), and
+  // approve/reject both require `pending`, so an unpaid order cannot be
+  // cooked or approved from this list. Whitelisted fields only: no device
+  // ids, no delivery street address, no raw rows.
+  const awaitingRaw = await db.select().from(T.orders).where(and(eq(T.orders.status, "awaiting_payment"), eq(T.orders.restaurantId, r.id))).orderBy(T.orders.id);
+  const awaitingPayment = [];
+  for (const o of awaitingRaw) {
+    const items = await db.select().from(T.orderItems).where(eq(T.orderItems.orderId, o.id));
+    awaitingPayment.push({
+      id: o.id, kind: o.kind, guestName: o.guestName, tableLabel: o.tableLabel, createdAt: o.createdAt,
+      totalCents: o.subtotalCents + o.taxCents + o.deliveryFeeCents,
+      items: items.map((i) => ({ nameSnapshot: i.nameSnapshot, qty: i.qty })),
+    });
+  }
   return {
     staff: { id: staff.id, name: staff.name, role: staff.role },
+    testingMode: r.testingMode === 1,
     restaurant: { name: r.name, primaryColor: r.primaryColor, accentColor: r.accentColor },
-    floor, pendingOrders, calls: callsRaw, kds, stations, pendingCash,
+    floor, pendingOrders, calls: callsRaw, kds, stations, pendingCash, awaitingPayment,
     menu: await menuFull(r.id),
   };
 }
@@ -103,8 +125,23 @@ const MANAGER_ACTIONS = new Set(["closeSession", "confirmCash", "combine", "sepa
 const KITCHEN_ACTIONS = new Set(["bumpItem"]);
 
 export async function staffAction(staff: StaffSafe, req: { headers: Headers }, body: Record<string, unknown>): Promise<SvcResult> {
-  const r = await getRestaurant();
+  const r = await restaurantById(staff.restaurantId);
   const db = getDb();
+  // Tenant isolation for actions (scope §20): every id a client sends is
+  // checked against the staff member's own restaurant before it is acted
+  // on. A foreign id reads as "not found" — its existence is not leaked.
+  const ownSession = async (id: number) => {
+    const s = (await db.select().from(T.tableSessions).where(eq(T.tableSessions.id, id)).limit(1))[0];
+    return s && s.restaurantId === r.id ? s : null;
+  };
+  const ownOrder = async (id: number) => {
+    const o = (await db.select().from(T.orders).where(eq(T.orders.id, id)).limit(1))[0];
+    return o && o.restaurantId === r.id ? o : null;
+  };
+  const ownTable = async (id: number) => {
+    const t = (await db.select().from(T.diningTables).where(eq(T.diningTables.id, id)).limit(1))[0];
+    return t && t.restaurantId === r.id ? t : null;
+  };
   const action = String(body.action ?? "");
   const actor = `${staff.name} (${staff.role})`;
   const needManager = () => ["manager", "owner"].includes(staff.role);
@@ -117,6 +154,7 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
 
   if (action === "openSession") {
     const tableId = Number(body.tableId);
+    if (!(await ownTable(tableId))) return fail(404, "Table not found");
     const members = await groupMembers(tableId);
     const primaryId = members.length ? (await (async () => {
       const t0 = members[0];
@@ -137,7 +175,7 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
 
   if (action === "closeSession") {
     const sessionId = Number(body.sessionId);
-    const session = (await db.select().from(T.tableSessions).where(eq(T.tableSessions.id, sessionId)).limit(1))[0];
+    const session = await ownSession(sessionId);
     if (!session) return fail(404, "Session not found");
     const bill = await sessionBill(sessionId);
     const openShares = bill.shares.filter((s) => s.status === "open");
@@ -159,13 +197,14 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
   }
 
   if (action === "clearTable") {
+    if (!(await ownTable(Number(body.tableId)))) return fail(404, "Table not found");
     await db.update(T.diningTables).set({ needsClearing: 0 }).where(eq(T.diningTables.id, Number(body.tableId)));
     return ok({ ok: true });
   }
 
   if (action === "approveOrder" || action === "rejectOrder") {
     const orderId = Number(body.orderId);
-    const order = (await db.select().from(T.orders).where(eq(T.orders.id, orderId)).limit(1))[0];
+    const order = await ownOrder(orderId);
     if (!order || order.status !== "pending") return fail(400, "Order is not pending");
     if (action === "approveOrder") {
       await db.update(T.orders).set({ status: "in_kitchen", approvedBy: staff.id, approvedAt: now() }).where(eq(T.orders.id, orderId));
@@ -194,7 +233,7 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
     // refunds through the same path as a rejection. Dine-in orders simply
     // drop off the session bill (the bill only counts live statuses).
     const orderId = Number(body.orderId);
-    const order = (await db.select().from(T.orders).where(eq(T.orders.id, orderId)).limit(1))[0];
+    const order = await ownOrder(orderId);
     if (!order) return fail(404, "Order not found");
     if (order.status !== "in_kitchen") return fail(400, "Only an order still in the kitchen can be voided");
     if (order.sessionId) {
@@ -219,7 +258,7 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
     if (item.status === "done") return ok({ ok: true });
     // Status guard: only items of an approved (in-kitchen) order can be
     // bumped — a pending or rejected order must never reach the pass.
-    const parent = (await db.select().from(T.orders).where(eq(T.orders.id, item.orderId)).limit(1))[0];
+    const parent = await ownOrder(item.orderId);
     if (!parent || parent.status !== "in_kitchen") {
       return fail(400, "That order is not in the kitchen");
     }
@@ -240,7 +279,7 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
 
   if (action === "serveOrder") {
     const orderId = Number(body.orderId);
-    const order = (await db.select().from(T.orders).where(eq(T.orders.id, orderId)).limit(1))[0];
+    const order = await ownOrder(orderId);
     if (!order) return fail(404, "Order not found");
     if (order.status === "served") return ok({ ok: true });
     // Status guard: only an approved, in-kitchen order can be served. This
@@ -256,6 +295,8 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
 
   if (action === "callAck" || action === "callClear") {
     const callId = Number(body.callId);
+    const call = (await db.select().from(T.waiterCalls).where(eq(T.waiterCalls.id, callId)).limit(1))[0];
+    if (!call || call.restaurantId !== r.id) return fail(404, "Call not found");
     await db.update(T.waiterCalls).set({ status: action === "callAck" ? "acknowledged" : "cleared", ackBy: staff.id }).where(eq(T.waiterCalls.id, callId));
     return ok({ ok: true });
   }
@@ -265,6 +306,7 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
     try {
       let sessionId: number | null = null; let label = "Counter";
       if (body.tableId) {
+        if (!(await ownTable(Number(body.tableId)))) return fail(404, "Table not found");
         const members = await groupMembers(Number(body.tableId));
         let primaryId = Number(body.tableId);
         if (members[0]?.groupId) { const grp = (await db.select().from(T.tableGroups).where(eq(T.tableGroups.id, members[0].groupId)).limit(1))[0]; if (grp) primaryId = grp.primaryTableId; }
@@ -287,7 +329,7 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
   if (action === "posPay") {
     // Record payment for a POS (counter) order with no session.
     const orderId = Number(body.orderId);
-    const order = (await db.select().from(T.orders).where(eq(T.orders.id, orderId)).limit(1))[0];
+    const order = await ownOrder(orderId);
     if (!order) return fail(404, "Order not found");
     const idem = String(body.idempotencyKey ?? `pospay-${orderId}`);
     const existing = await db.select().from(T.payments).where(eq(T.payments.idempotencyKey, idem)).limit(1);
@@ -305,7 +347,7 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
   if (action === "confirmCash") {
     const paymentId = Number(body.paymentId);
     const p = (await db.select().from(T.payments).where(eq(T.payments.id, paymentId)).limit(1))[0];
-    if (!p || p.status !== "pending_cash") return fail(400, "Payment not awaiting cash confirmation");
+    if (!p || p.restaurantId !== r.id || p.status !== "pending_cash") return fail(400, "Payment not awaiting cash confirmation");
     await db.update(T.payments).set({ status: "succeeded" }).where(eq(T.payments.id, paymentId));
     if (p.shareId) await db.update(T.paymentShares).set({ status: "paid", paymentId }).where(eq(T.paymentShares.id, p.shareId));
     if (p.sessionId) {
@@ -321,6 +363,7 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
   if (action === "combine") {
     const ids: number[] = (body.tableIds as number[] ?? []).map(Number).filter(Boolean);
     if (ids.length < 2) return fail(400, "Pick at least two tables");
+    for (const id of ids) if (!(await ownTable(id))) return fail(404, "Table not found");
     const primaryId = ids[0];
     const [grp] = await db.insert(T.tableGroups).values({ restaurantId: r.id, primaryTableId: primaryId }).returning();
     // Merge any live secondary sessions into the primary session.
@@ -354,7 +397,7 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
 
   if (action === "separate") {
     const tableId = Number(body.tableId);
-    const t = (await db.select().from(T.diningTables).where(eq(T.diningTables.id, tableId)).limit(1))[0];
+    const t = await ownTable(tableId);
     if (!t?.groupId) return fail(400, "Table is not combined");
     const gid = t.groupId;
     await db.update(T.diningTables).set({ groupId: null }).where(eq(T.diningTables.id, tableId));
@@ -370,8 +413,9 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
   if (action === "moveSession") {
     const sessionId = Number(body.sessionId);
     const toTableId = Number(body.toTableId);
-    const session = (await db.select().from(T.tableSessions).where(eq(T.tableSessions.id, sessionId)).limit(1))[0];
+    const session = await ownSession(sessionId);
     if (!session) return fail(404, "Session not found");
+    if (!(await ownTable(toTableId))) return fail(404, "Table not found");
     const target = (await db.select().from(T.tableSessions).where(and(eq(T.tableSessions.tableId, toTableId), inArray(T.tableSessions.status, ["open", "paid"]))).limit(1))[0];
     if (target) return { status: 409, body: { error: "Target table is occupied — merge or swap instead", canMergeSwap: true } };
     const fromLabel = await simpleLabel(session.tableId);
@@ -389,7 +433,8 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
 
   if (action === "swapSessions") {
     const aId = Number(body.sessionId), bTable = Number(body.toTableId);
-    const a = (await db.select().from(T.tableSessions).where(eq(T.tableSessions.id, aId)).limit(1))[0];
+    const a = await ownSession(aId);
+    if (!(await ownTable(bTable))) return fail(404, "Table not found");
     const b = (await db.select().from(T.tableSessions).where(and(eq(T.tableSessions.tableId, bTable), inArray(T.tableSessions.status, ["open", "paid"]))).limit(1))[0];
     if (!a || !b) return fail(400, "Both sessions must be open to swap");
     const aLabel = await simpleLabel(a.tableId), bLabel = await simpleLabel(b.tableId);
@@ -405,6 +450,7 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
 
   if (action === "blockDevice") {
     if (!body.sessionId || !body.deviceId) return fail(400, "sessionId and deviceId required");
+    if (!(await ownSession(Number(body.sessionId)))) return fail(404, "Session not found");
     await db.insert(T.blockedDevices).values({ sessionId: Number(body.sessionId), deviceId: String(body.deviceId) });
     await audit(r.id, actor, "device.block", "table_session", Number(body.sessionId), "");
     return ok({ ok: true });
@@ -413,11 +459,15 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
   if (action === "writeOffShare") {
     if (!needManager()) return fail(403, "Manager or owner only");
     const mgrPin = String(body.managerPin ?? "");
+    // The authorising manager must belong to THIS restaurant — a manager
+    // PIN from another tenant must never write off this tenant's money.
     const mgrRows = await db.select().from(T.staffUsers)
-      .where(and(eq(T.staffUsers.active, 1), inArray(T.staffUsers.role, ["manager", "owner"])));
+      .where(and(eq(T.staffUsers.active, 1), eq(T.staffUsers.restaurantId, r.id), inArray(T.staffUsers.role, ["manager", "owner"])));
     const mgr = mgrRows.find((x) => pinMatches(x.pinHash, mgrPin));
     if (!mgr) return fail(403, "Manager PIN not recognised");
     const shareId = Number(body.shareId);
+    const share = (await db.select().from(T.paymentShares).where(eq(T.paymentShares.id, shareId)).limit(1))[0];
+    if (!share || !(await ownSession(share.sessionId))) return fail(404, "Share not found");
     await db.update(T.paymentShares).set({ status: "written_off" }).where(eq(T.paymentShares.id, shareId));
     await audit(r.id, actor, "share.writeoff", "payment_share", shareId, `authorised by ${mgr.name}`);
     return ok({ ok: true });
@@ -436,6 +486,10 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
     const rows = await db.select().from(T.rewards).where(eq(T.rewards.codeHash, hash)).limit(1);
     if (!rows.length) return failRedeem("Code not recognised", 404);
     const rw = rows[0];
+    // Rewards are per-restaurant: a code issued by another tenant's guest
+    // programme is not redeemable here.
+    const rwGuest = (await db.select().from(T.retentionGuests).where(eq(T.retentionGuests.id, rw.guestId)).limit(1))[0];
+    if (!rwGuest || rwGuest.restaurantId !== r.id) return failRedeem("Code not recognised", 404);
     if (rw.status !== "issued") return failRedeem(`That code is already ${rw.status}`, 400);
     if (rw.expiresAt < now()) { await db.update(T.rewards).set({ status: "expired" }).where(eq(T.rewards.id, rw.id)); return failRedeem("That code has expired", 400); }
     clearFailures(redeemKey);

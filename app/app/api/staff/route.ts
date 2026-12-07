@@ -7,7 +7,7 @@ import { getStaffView, staffAction } from "@/lib/services/staff";
 
 export async function GET(req: NextRequest) {
   const g = await requireStaff(); if (g.err) return g.err;
-  return NextResponse.json(await getStaffView(g.staff, req.nextUrl.searchParams.get("station")));
+  return NextResponse.json(await getStaffView(g.staff, req.nextUrl.searchParams.get("station")), { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(req: NextRequest) {

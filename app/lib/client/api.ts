@@ -37,6 +37,19 @@ export const webApi = {
   orderStatus: (id: number, accessKey: string) => call(`/api/web?orderId=${id}&key=${encodeURIComponent(accessKey)}`),
 };
 
+/** Website-ordering API bound to one tenant (scope §20): used by the
+    /site/<slug> and /embed/<slug> pages on the platform host. On a tenant
+    host the server ignores the parameter — the Host decides. */
+export const webApiFor = (tenantSlug?: string) => {
+  if (!tenantSlug) return webApi;
+  const q = `tenant=${encodeURIComponent(tenantSlug)}`;
+  return {
+    load: () => call(`/api/web?${q}`),
+    post: (body: Record<string, unknown>) => postJson(`/api/web?${q}`, body),
+    orderStatus: (id: number, accessKey: string) => call(`/api/web?${q}&orderId=${id}&key=${encodeURIComponent(accessKey)}`),
+  };
+};
+
 export const pairApi = {
   pair: (code: string) => postJson("/api/pair", { code }),
 };

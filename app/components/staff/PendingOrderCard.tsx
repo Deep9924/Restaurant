@@ -30,7 +30,7 @@ function PendingOrderCard({ order: o, act, onBlock }: {
   return (
     <div className={`border rounded-xl px-4 py-3 text-sm ${o.flags.length ? "border-amber-300 bg-amber-50/60" : "border-stone-200 bg-white"}`}>
       <div className="flex gap-2 items-baseline">
-        <span className="font-display text-lg leading-none">{o.tableLabel || (o.kind === "web-delivery" ? "Delivery" : "Pickup")}</span>
+        <span className="font-display text-[15px] leading-none">{o.tableLabel || (o.kind === "web-delivery" ? "Delivery" : "Pickup")}</span>
         <span className="font-medium">{o.guestName}</span><span className="text-stone-400 tabular-nums">{elapsed(o.createdAt)} ago</span>
         <span className="ml-auto font-semibold tabular-nums">{money(o.subtotalCents + o.taxCents)}</span>
       </div>

@@ -1,12 +1,20 @@
-import { getDb } from "@/lib/db/client";
 import * as T from "@/lib/db/schema";
 import { J } from "@/lib/core/json";
 import { defaultDelivery, type DeliverySettings } from "@/lib/services/delivery";
+import { resolveTenant, fallbackRestaurant, restaurantById } from "@/lib/services/tenancy";
 
+export { restaurantById };
+
+/** The restaurant for the current request: the tenant resolved from the
+    Host (subdomain / verified custom domain), falling back to the first
+    restaurant on the platform host (scope §20). Staff- and owner-facing
+    services do NOT use this — they take the restaurant from the signed-in
+    staff member, so a login can never be steered into another tenant by
+    changing the Host header. */
 export async function getRestaurant() {
-  const db = getDb();
-  const rows = await db.select().from(T.restaurants).limit(1);
-  return rows[0];
+  const { tenant } = await resolveTenant();
+  if (tenant) return tenant;
+  return fallbackRestaurant();
 }
 
 export function deliverySettingsFor(r: typeof T.restaurants.$inferSelect): DeliverySettings {
