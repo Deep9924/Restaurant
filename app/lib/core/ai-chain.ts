@@ -48,8 +48,12 @@ export function providerDefs(env: Env): ProviderDef[] {
     // through the chain like any other 429.
     { id: "groq", label: "Groq", kind: "openai", baseUrl: "https://api.groq.com/openai/v1", apiKeyEnv: "GROQ_API_KEY", model: env.GROQ_MODEL || "openai/gpt-oss-120b" },
     { id: "nvidia", label: "NVIDIA", kind: "openai", baseUrl: "https://integrate.api.nvidia.com/v1", apiKeyEnv: "NVIDIA_API_KEY", model: env.NVIDIA_MODEL || "nvidia/nemotron-3.5-lightning-30b-a3b" },
-    { id: "gemini", label: "Google Gemini", kind: "openai", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", apiKeyEnv: "GEMINI_API_KEY", model: env.GEMINI_MODEL || "gemini-2.5-flash-lite", trainsOnData: true },
-    { id: "cloudflare", label: "Cloudflare", kind: "openai", baseUrl: "https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1", apiKeyEnv: "CLOUDFLARE_API_KEY", accountEnv: "CLOUDFLARE_ACCOUNT_ID", model: env.CLOUDFLARE_MODEL || "@cf/meta/llama-3.3-70b-fp8-fast" },
+    // Gemini default verified live 2026-12-08: gemini-2.5-flash-lite
+    // returns 404 for new accounts; the -latest alias answers 200.
+    { id: "gemini", label: "Google Gemini", kind: "openai", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", apiKeyEnv: "GEMINI_API_KEY", model: env.GEMINI_MODEL || "gemini-flash-lite-latest", trainsOnData: true },
+    // Cloudflare default verified live 2026-12-08: the llama-3.3-70b
+    // id returns 400 on this account; gpt-oss-20b answers 200.
+    { id: "cloudflare", label: "Cloudflare", kind: "openai", baseUrl: "https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1", apiKeyEnv: "CLOUDFLARE_API_KEY", accountEnv: "CLOUDFLARE_ACCOUNT_ID", model: env.CLOUDFLARE_MODEL || "@cf/openai/gpt-oss-20b" },
     { id: "ollama", label: "Local model (on this server)", kind: "ollama", baseUrl: env.OLLAMA_URL || "http://127.0.0.1:11434", model: env.OLLAMA_MODEL || "qwen2.5:3b" },
   ];
 }
@@ -79,16 +83,24 @@ export interface ChainSurface {
       local floor regardless of untried cloud providers. */
   totalBudgetMs: number;
   /** Live chat only: run the local generation in parallel with the
-      first cloud attempt; first token wins, loser is cancelled. */
+      cloud cascade; first valid first token wins, loser is cancelled. */
   hedgeLocal: boolean;
+  /** Last-resort local first-token deadline (ms), applied when the
+      cloud cascade is exhausted and only the local floor is left.
+      Null/undefined = legacy unbounded wait. Callers that have cloud
+      providers configured set this so a wedged local slot fails fast
+      into the polite fallback instead of hanging to the transport's
+      own long abort. */
+  floorFirstTokenTimeoutMs?: number | null;
   /** Skip providers whose free tier may train on prompts. */
   noTrainProviders: boolean;
 }
 
 export const DEFAULT_ORDER = ["groq", "nvidia", "gemini", "cloudflare", "ollama"];
 
-/** Live guest chat: tight timeouts, hedged local start, ~8s total
-    budget before local serves regardless (Deep, 2026-12-08: guests
+/** Live guest chat: tight timeouts, hedged local start racing the
+    whole cloud cascade, ~8s total budget for cloud attempts before
+    the chain settles on the local floor (Deep, 2026-12-08: guests
     don't wait). */
 export function chatSurface(env: Env): ChainSurface {
   const order = (env.AI_CHAIN_ORDER || DEFAULT_ORDER.join(",")).split(",").map((s) => s.trim()).filter(Boolean);
@@ -221,93 +233,76 @@ async function* drainAttempt(att: ChainAttempt, opts: DrainOpts): AsyncGenerator
   }
 }
 
-/** Race the first cloud attempt against the local floor: both start
-    together (local is kept warm, so the hedge is free), whichever
-    yields its first token first serves the answer and the loser is
-    cancelled. If the cloud attempt stalls past its first-token
-    timeout, it is dropped and the already-running local attempt
-    continues — the guest never waits out a dead provider. Returns a
-    virtual attempt whose drain resolves to the winner. */
-function hedgedAttempt(cloud: ChainAttempt, local: ChainAttempt, cloudTimeoutMs: number, onWinner: (providerId: string) => void, onEvent?: (providerId: string, outcome: "timeout" | "error" | "rate_limited") => void): ChainAttempt {
-  return {
-    providerId: `${cloud.providerId}+hedge`,
-    model: "",
-    run: (signal) => (async function* (): AsyncGenerator<string, string> {
-      const ctrls = { cloud: new AbortController(), local: new AbortController() };
-      const link = (c: AbortController) => { if (signal.aborted) c.abort(); else signal.addEventListener("abort", () => c.abort(), { once: true }); };
-      link(ctrls.cloud); link(ctrls.local);
-      const gCloud = cloud.run(ctrls.cloud.signal);
-      const gLocal = local.run(ctrls.local.signal);
-      // The first pull on each side is made ONCE and its promise kept:
-      // re-calling .next() would queue a second pull and lose the
-      // first delta to the orphaned race promise.
-      const pCloud = gCloud.next();
-      const pLocal = gLocal.next();
-      let full = "";
-      try {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const raced = await Promise.race([
-          pCloud.then((v) => ({ who: "cloud" as const, v }), (e) => ({ who: "cloud" as const, err: e as Error })),
-          pLocal.then((v) => ({ who: "local" as const, v }), (e) => ({ who: "local" as const, err: e as Error })),
-          new Promise<{ who: "timeout" }>((res) => { timer = setTimeout(() => res({ who: "timeout" }), cloudTimeoutMs); }),
-        ]).finally(() => clearTimeout(timer));
+// --- First-token race machinery (live chat) --------------------------
 
-        let winnerGen: AsyncGenerator<string, string>;
-        let winnerFirst: IteratorResult<string, string>;
-        if (raced.who === "timeout") {
-          // Cloud stalled past its first-token budget: drop it; the
-          // already-running local attempt serves (its pending first
-          // pull is awaited, not re-issued).
-          onEvent?.(cloud.providerId, "timeout");
-          ctrls.cloud.abort();
-          try { await gCloud.return(""); } catch { /* ignore */ }
-          onWinner(local.providerId);
-          winnerGen = gLocal;
-          winnerFirst = await pLocal;
-        } else if ("err" in raced && raced.err) {
-          // One side failed before its first token: the other serves.
-          const cloudFailed = raced.who === "cloud";
-          onEvent?.(cloudFailed ? cloud.providerId : local.providerId, raced.err instanceof HttpFailure && raced.err.status === 429 ? "rate_limited" : "error");
-          try {
-            if (cloudFailed) { ctrls.cloud.abort(); onWinner(local.providerId); winnerGen = gLocal; winnerFirst = await pLocal; }
-            else { ctrls.local.abort(); onWinner(cloud.providerId); winnerGen = gCloud; winnerFirst = await pCloud; }
-          } catch (e2) {
-            // The surviving side failed too: log it as well, then let
-            // the failure propagate (the chain moves past the hedge).
-            onEvent?.(cloudFailed ? local.providerId : cloud.providerId, e2 instanceof HttpFailure && e2.status === 429 ? "rate_limited" : "error");
-            throw e2;
-          }
-        } else if ("v" in raced) {
-          const cloudWon = raced.who === "cloud";
-          const loserCtrl = cloudWon ? ctrls.local : ctrls.cloud;
-          const loserGen = cloudWon ? gLocal : gCloud;
-          loserCtrl.abort();
-          try { await loserGen.return(""); } catch { /* ignore */ }
-          onWinner(cloudWon ? cloud.providerId : local.providerId);
-          winnerGen = cloudWon ? gCloud : gLocal;
-          winnerFirst = raced.v;
-        } else {
-          throw new PreTokenFailure("hedge produced no winner");
-        }
-        let next = winnerFirst;
-        for (;;) {
-          if (next.done) {
-            const ret = typeof next.value === "string" ? next.value : full;
-            if (!full && !ret.trim()) throw new PreTokenFailure("empty reply");
-            return ret || full;
-          }
-          full += next.value;
-          yield next.value;
-          next = await winnerGen.next();
-        }
-      } catch (e) {
-        if (!full) throw e instanceof PreTokenFailure ? e : new PreTokenFailure(e instanceof Error ? e.message : String(e));
-        throw e; // tokens already flowed: mid-stream rules apply
-      } finally {
-        ctrls.cloud.abort(); ctrls.local.abort();
-      }
-    })(),
+type FirstResult = { ok: true; r: IteratorResult<string, string> } | { ok: false; e: unknown };
+
+interface StartedAttempt {
+  att: ChainAttempt;
+  gen: AsyncGenerator<string, string>;
+  abort: () => void;
+  /** The single first pull on the generator, wrapped so it never
+      rejects — a pull that loses its race and fails later must not
+      surface as an unhandled rejection. The SAME promise is re-raced
+      against every cloud attempt, so the local first token is never
+      re-pulled or lost. */
+  first: Promise<FirstResult>;
+  t0: number;
+  ttftMs: number | null;
+  full: string;
+}
+
+function startAttempt(att: ChainAttempt, externalSignal?: AbortSignal): StartedAttempt {
+  const ctrl = new AbortController();
+  const onAbort = () => ctrl.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) ctrl.abort();
+    else externalSignal.addEventListener("abort", onAbort, { once: true });
+  }
+  const gen = att.run(ctrl.signal);
+  const first: Promise<FirstResult> = gen.next().then(
+    (r) => ({ ok: true as const, r }),
+    (e: unknown) => ({ ok: false as const, e }),
+  );
+  return {
+    att, gen, first, t0: Date.now(), ttftMs: null, full: "",
+    abort: () => { externalSignal?.removeEventListener("abort", onAbort); ctrl.abort(); },
   };
+}
+
+/** Abandon an attempt (race loser, or failed and replaced): cancel
+    its transport via the abort signal — for Ollama that frees the
+    llama-server slot as soon as the in-flight read errors out — and
+    close the generator WITHOUT awaiting the close. The abort is the
+    real cancellation; a wedged generator must never stall the chain. */
+function abandonAttempt(s: StartedAttempt): void {
+  s.abort();
+  try { void s.gen.return("").catch(() => { /* already closed */ }); } catch { /* already closed */ }
+}
+
+/** Classify a pre-token failure the way the tracking log expects. */
+function classifyFailure(e: unknown): "rate_limited" | "error" | "timeout" {
+  if (e instanceof PreTokenFailure) return e.outcome;
+  if (e instanceof HttpFailure) return e.status === 429 ? "rate_limited" : "error";
+  return "error";
+}
+
+/** Drain a started attempt whose first pull already resolved with a
+    content delta: yields the remaining deltas and returns the
+    produced reply. Mid-stream errors propagate (no cross-provider
+    resume — the caller ends the answer via its stopped/failed path). */
+async function* drainStarted(s: StartedAttempt, first: IteratorResult<string, string>): AsyncGenerator<string, Produced> {
+  let next = first;
+  for (;;) {
+    if (next.done) {
+      const ret = typeof next.value === "string" ? next.value : s.full;
+      return { full: ret || s.full, providerId: s.att.providerId, model: s.att.model, ttftMs: s.ttftMs ?? (Date.now() - s.t0), totalMs: Date.now() - s.t0 };
+    }
+    if (s.ttftMs === null) s.ttftMs = Date.now() - s.t0;
+    s.full += next.value;
+    yield next.value;
+    next = await s.gen.next();
+  }
 }
 
 export interface RunChainOpts {
@@ -360,14 +355,11 @@ export async function* runChain(attempts: ChainAttempt[], opts: RunChainOpts): A
         yield n.value;
       }
     } catch (e) {
-      // The synthetic hedge attempt never emits its own row: its two
-      // real sides report through the hedge's event hook instead.
-      const synthetic = att.providerId.includes("+hedge");
       if (e instanceof PreTokenFailure) {
-        if (!synthetic) emit({ providerId: att.providerId, model: att.model, outcome: e.outcome, ttftMs: null, totalMs: Date.now() - t0 });
+        emit({ providerId: att.providerId, model: att.model, outcome: e.outcome, ttftMs: null, totalMs: Date.now() - t0 });
         return null;
       }
-      if (!synthetic) emit({ providerId: att.providerId, model: att.model, outcome: "error", ttftMs, totalMs: Date.now() - t0 });
+      emit({ providerId: att.providerId, model: att.model, outcome: "error", ttftMs, totalMs: Date.now() - t0 });
       throw e;
     }
   };
@@ -379,50 +371,158 @@ export async function* runChain(attempts: ChainAttempt[], opts: RunChainOpts): A
     return valid;
   };
 
-  let idx = 0;
-  // Hedged start (live chat): first cloud attempt + local in parallel.
+  /** Hedged cascade (live chat): the local floor starts immediately,
+      and each cloud attempt in chain order races the local first
+      token. A cloud that fails pre-token (429 included) or stalls
+      past its first-token deadline is dropped and the NEXT cloud gets
+      its turn against the still-pending local pull — the cascade
+      walks the whole cloud chain before the guest is committed to
+      the local grind. (The original hedge committed to local the
+      moment the first cloud failed fast: a Groq 429 turned into a
+      16-35s local answer, and the spent budget then blocked every
+      remaining cloud provider.) First valid first token wins; the
+      loser is cancelled, which frees its Ollama slot / cloud stream.
+      Returns the winning reply, or null when every racer failed. */
+  const raceCascade = async function* (clouds: ChainAttempt[], localAtt: ChainAttempt): AsyncGenerator<string, Produced | null> {
+    let local: StartedAttempt | null = startAttempt(localAtt, opts.signal);
+    tried.add(localAtt.providerId);
+
+    /** Drain a race winner; a mid-stream death emits the same error
+        record the sequential path produces, then propagates. */
+    const drainWinner = async function* (s: StartedAttempt, first: IteratorResult<string, string>): AsyncGenerator<string, Produced> {
+      try {
+        return yield* drainStarted(s, first);
+      } catch (e) {
+        emit({ providerId: s.att.providerId, model: s.att.model, outcome: "error", ttftMs: s.ttftMs, totalMs: Date.now() - s.t0 });
+        throw e;
+      }
+    };
+
+    /** The local floor's first pull resolved: a win (drain and
+        return it), a one-shot completion, or a failure — recorded,
+        local leaves the race, and the caller keeps cascading. */
+    const localResolved = async function* (r: FirstResult): AsyncGenerator<string, Produced | null> {
+      const s = local as StartedAttempt;
+      if (!r.ok) {
+        if (opts.signal?.aborted) { abandonAttempt(s); throw r.e; }
+        emit({ providerId: s.att.providerId, model: s.att.model, outcome: classifyFailure(r.e), ttftMs: null, totalMs: Date.now() - s.t0 });
+        abandonAttempt(s);
+        local = null;
+        return null;
+      }
+      if (r.r.done) {
+        const full = typeof r.r.value === "string" ? r.r.value : "";
+        if (!full.trim()) {
+          emit({ providerId: s.att.providerId, model: s.att.model, outcome: "error", ttftMs: null, totalMs: Date.now() - s.t0 });
+          abandonAttempt(s);
+          local = null;
+          return null;
+        }
+        return { full, providerId: s.att.providerId, model: s.att.model, ttftMs: Date.now() - s.t0, totalMs: Date.now() - s.t0 };
+      }
+      return yield* drainWinner(s, r.r);
+    };
+
+    for (const cloudAtt of clouds) {
+      if (opts.signal?.aborted) { if (local) abandonAttempt(local); throw new Error("chain aborted"); }
+      // Total budget spent: stop starting new clouds, settle on local.
+      if (Date.now() - started > surface.totalBudgetMs) break;
+      const cloud = startAttempt(cloudAtt, opts.signal);
+      tried.add(cloudAtt.providerId);
+      const deadlineAt = Math.min(cloud.t0 + surface.firstTokenTimeoutMs, started + surface.totalBudgetMs);
+      let cloudSettled = false;
+      while (!cloudSettled) {
+        const remaining = deadlineAt - Date.now();
+        if (remaining <= 0) {
+          emit({ providerId: cloudAtt.providerId, model: cloudAtt.model, outcome: "timeout", ttftMs: null, totalMs: Date.now() - cloud.t0 });
+          abandonAttempt(cloud);
+          cloudSettled = true;
+          break;
+        }
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const parts: Promise<{ who: string; r?: FirstResult }>[] = [
+          cloud.first.then((r) => ({ who: "cloud", r })),
+          new Promise<{ who: string }>((res) => { timer = setTimeout(() => res({ who: "timeout" }), remaining); }),
+        ];
+        if (local) parts.push(local.first.then((r) => ({ who: "local", r })));
+        const res = await Promise.race(parts).finally(() => clearTimeout(timer));
+        if (res.who === "timeout") {
+          emit({ providerId: cloudAtt.providerId, model: cloudAtt.model, outcome: "timeout", ttftMs: null, totalMs: Date.now() - cloud.t0 });
+          abandonAttempt(cloud);
+          cloudSettled = true;
+        } else if (res.who === "cloud") {
+          const r = res.r as FirstResult;
+          cloudSettled = true;
+          if (!r.ok) {
+            if (opts.signal?.aborted) { abandonAttempt(cloud); if (local) abandonAttempt(local); throw r.e; }
+            emit({ providerId: cloudAtt.providerId, model: cloudAtt.model, outcome: classifyFailure(r.e), ttftMs: null, totalMs: Date.now() - cloud.t0 });
+            abandonAttempt(cloud);
+          } else if (r.r.done) {
+            const full = typeof r.r.value === "string" ? r.r.value : "";
+            if (!full.trim()) {
+              emit({ providerId: cloudAtt.providerId, model: cloudAtt.model, outcome: "error", ttftMs: null, totalMs: Date.now() - cloud.t0 });
+              abandonAttempt(cloud);
+            } else {
+              if (local) abandonAttempt(local);
+              return { full, providerId: cloudAtt.providerId, model: cloudAtt.model, ttftMs: Date.now() - cloud.t0, totalMs: Date.now() - cloud.t0 };
+            }
+          } else {
+            if (local) abandonAttempt(local);
+            return yield* drainWinner(cloud, r.r);
+          }
+        } else {
+          // Local resolved while this cloud was still in flight.
+          const r = res.r as FirstResult;
+          const localWon = r.ok && (!r.r.done || (typeof r.r.value === "string" && r.r.value.trim().length > 0));
+          if (localWon) abandonAttempt(cloud);
+          const produced = yield* localResolved(r);
+          if (produced) return produced;
+          // Local failed and is out of the race; this cloud keeps
+          // its remaining deadline — loop and race it alone.
+        }
+      }
+    }
+
+    // Clouds exhausted (or the budget stopped new starts): the floor
+    // serves if it is still alive — bounded by the floor deadline
+    // when the caller set one, so a wedged local slot fails fast
+    // into the polite fallback instead of hanging to the transport
+    // timeout.
+    if (local) {
+      const floorMs = surface.floorFirstTokenTimeoutMs ?? null;
+      if (floorMs == null) {
+        const produced = yield* localResolved(await local.first);
+        if (produced) return produced;
+      } else {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const res = await Promise.race([
+          local.first.then((r) => ({ who: "local" as const, r })),
+          new Promise<{ who: "timeout" }>((r) => { timer = setTimeout(() => r({ who: "timeout" }), floorMs); }),
+        ]).finally(() => clearTimeout(timer));
+        if (res.who === "timeout") {
+          const s = local;
+          emit({ providerId: s.att.providerId, model: s.att.model, outcome: "timeout", ttftMs: null, totalMs: Date.now() - s.t0 });
+          abandonAttempt(s);
+          local = null;
+        } else {
+          const produced = yield* localResolved(res.r);
+          if (produced) return produced;
+        }
+      }
+    }
+    return null;
+  };
+
   const localAtt = attempts.find((a) => a.providerId === "ollama");
   if (surface.hedgeLocal && localAtt && attempts.length >= 2 && attempts[0].providerId !== "ollama") {
-    let hedgeWinner = "";
-    const hedgeT0 = Date.now();
-    const hedge = hedgedAttempt(attempts[0], localAtt, surface.firstTokenTimeoutMs,
-      (id) => { hedgeWinner = id; },
-      (providerId, outcome) => {
-        const dropped = attempts.find((a) => a.providerId === providerId);
-        emit({ providerId, model: dropped?.model ?? "", outcome, ttftMs: null, totalMs: Date.now() - hedgeT0 });
-      });
-    // The hedge resolves its own winner; report the real provider id.
-    const hedgeRun: ChainAttempt = {
-      providerId: hedge.providerId,
-      model: "",
-      run: (signal) => (async function* (): AsyncGenerator<string, string> {
-        const g = hedge.run(signal);
-        let full = "";
-        for (;;) {
-          const n = await g.next();
-          if (n.done) return n.value || full;
-          full += n.value;
-          yield n.value;
-        }
-      })(),
-    };
-    let produced: Produced | null = null;
-    try {
-      produced = yield* tryAttempt(hedgeRun, null);
-    } catch (e) {
-      if (!(e instanceof PreTokenFailure)) throw e;
-    }
-    tried.add(attempts[0].providerId); tried.add("ollama");
-    idx = 1;
+    const produced = yield* raceCascade(attempts.filter((a) => a.providerId !== "ollama"), localAtt);
     if (produced) {
-      const winnerId = hedgeWinner || attempts[0].providerId;
-      const res: Produced = { ...produced, providerId: winnerId, model: attempts.find((a) => a.providerId === winnerId)?.model ?? "" };
-      if (settle(res)) return { full: res.full, providerId: res.providerId };
-      firstProduced ??= { full: res.full, providerId: res.providerId };
+      if (settle(produced)) return { full: produced.full, providerId: produced.providerId };
+      firstProduced ??= { full: produced.full, providerId: produced.providerId };
     }
   }
 
-  for (; idx < attempts.length; idx++) {
+  for (let idx = 0; idx < attempts.length; idx++) {
     const att = attempts[idx];
     if (tried.has(att.providerId)) continue;
     const isLocal = att.providerId === "ollama";
@@ -464,11 +564,17 @@ const TRIM_STOP = new Set(["the", "a", "an", "and", "or", "of", "for", "with", "
     the full menu, so a trimmed-away dish can never be priced by a
     cloud model without the chain rejecting the reply. */
 export function trimKnowledgeDoc(doc: string, question: string): string {
+  // The [id N] markers come OUT of the cloud copy: dish cards are
+  // matched server-side by exact name, so the ids are pure token
+  // waste for a cloud model (~9 chars × every dish, on every call,
+  // against tight free-tier token budgets). The local path keeps the
+  // full doc — ids included — untouched.
+  const stripIds = (s: string) => s.replace(/\[id \d+\] /g, "");
   const menuAt = doc.indexOf(DOC_MENU_MARKER);
-  if (menuAt < 0) return doc;
+  if (menuAt < 0) return stripIds(doc);
   const head = doc.slice(0, menuAt + DOC_MENU_MARKER.length);
   const sections = doc.slice(menuAt + DOC_MENU_MARKER.length).split(/\n(?=## )/).map((s) => s.trim()).filter(Boolean);
-  if (sections.length <= 2 || head.length + sections.join("\n").length <= TRIM_CAP) return doc;
+  if (sections.length <= 2 || head.length + sections.join("\n").length <= TRIM_CAP) return stripIds(doc);
   const tokens = [...new Set(question.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length >= 3 && !TRIM_STOP.has(w)))];
   const scored = sections.map((s, i) => {
     const low = s.toLowerCase();
@@ -481,6 +587,6 @@ export function trimKnowledgeDoc(doc: string, question: string): string {
   const take = (x: { s: string; i: number }) => { if (len + x.s.length + 1 <= TRIM_CAP) { picked.add(x.i); len += x.s.length + 1; } };
   for (const x of scored.filter((x) => x.score > 0).sort((a, b) => b.score - a.score || a.i - b.i)) take(x);
   if (!picked.size) for (const x of scored) { take(x); if (len >= TRIM_CAP) break; }
-  return `${head}\n${sections.filter((_, i) => picked.has(i)).join("\n")}`;
+  return stripIds(`${head}\n${sections.filter((_, i) => picked.has(i)).join("\n")}`);
 }
 

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Copy, Download, HandPlatter, MessageCircle, MoreVertical, Phone, RotateCcw, Send, Share2, Square, Star, X } from "lucide-react";
 import { money } from "@/components/shared/format";
 import { useAnyOverlayOpen } from "@/lib/client/overlay";
+import { parseStoredChat, CHAT_INACTIVITY_EXPIRY_MS } from "@/lib/client/chat-store";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 
 // Guest "Ask <Restaurant>" chat (scope §25). Presentation recipe (the
@@ -16,9 +17,12 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/compone
 // fragment standing as the final answer — EXCEPT a user-stopped answer,
 // which is intentional and marked "Stopped".
 // The transcript persists in localStorage (per tenant + context) and
-// restores on refresh; "End chat" in the header menu clears it AND
-// resets the server session (fresh rate-limit budget). "Export chat"
-// offers Share / Download / Copy of the cleaned transcript.
+// restores on refresh — unless it has been inactive for more than 30
+// minutes, in which case it is discarded on load/open and the server
+// session is filed as ended (see lib/client/chat-store). "End chat"
+// in the header menu clears it AND resets the server session (fresh
+// rate-limit budget). "Export chat" offers Share / Download / Copy
+// of the cleaned transcript.
 interface Card { id: number; name: string; photoUrl: string; priceCents: number; regularPriceCents: number }
 interface Msg { role: "user" | "assistant"; text: string; dishes?: Card[]; stopped?: boolean; failed?: boolean; checkin?: boolean; closing?: boolean }
 
@@ -27,12 +31,16 @@ const TIMEOUT_TEXT = "That took too long — try again.";
 const GATE_MS = 950;        // typing-indicator beat before the reveal starts
 const HANG_MS = 12000;      // no stream event for this long = hung generation
 const STORE_CAP = 50;       // persisted messages kept
-const STORE_TTL = 7 * 24 * 60 * 60 * 1000;
-// Inactivity flow (the short bound; the 7-day store TTL above stays
-// the outer one): 3 quiet minutes after the last settled answer → a
-// local check-in message (never sent to the model, never counted
-// against the guest's message budget); 2 more quiet minutes — or an
-// "I'm good" tap — → a closing line, then the same reset as End chat.
+// Return expiry (the operative storage rule, lib/client/chat-store):
+// a stored conversation inactive for more than 30 minutes is
+// discarded on load/open and its server session filed as ended —
+// the in-page flow below only runs while the page is open, so a
+// closed tab otherwise left the old chat alive indefinitely.
+// Inactivity flow (while the page IS open): 3 quiet minutes after
+// the last settled answer → a local check-in message (never sent to
+// the model, never counted against the guest's message budget); 2
+// more quiet minutes — or an "I'm good" tap — → a closing line,
+// then the same reset as End chat.
 const CHECKIN_TEXT = "Still need a hand with anything?";
 const CLOSING_TEXT = "Ending this chat for now — tap Ask anytime to start again.";
 const CHECKIN_AFTER_MS = 180_000;
@@ -73,14 +81,31 @@ export default function AssistantChat({ restaurantName, brand, scopeParam, onPic
   // dismiss, X to close, and vaul owns the background scroll lock for
   // the sheet's whole life including its exit animation.
   const storeKey = persistKey ? `tt_chat_${persistKey}` : null;
+  // Return-expiry bookkeeping: when the last message (either side)
+  // landed, the message list as last persisted/restored (identity —
+  // a NEW list means real message activity, a re-render does not),
+  // and whether the stored chat was already stale at load (its
+  // server end is filed by the mount effect below).
+  const activityRef = useRef(0);
+  const snapshotRef = useRef<Msg[] | null>(null);
+  const expiredRef = useRef(false);
   const [msgs, setMsgs] = useState<Msg[]>(() => {
     if (!storeKey || typeof window === "undefined") return [];
     try {
-      const raw = window.localStorage.getItem(storeKey);
-      if (!raw) return [];
-      const parsed = JSON.parse(raw) as { savedAt: number; msgs: Msg[] };
-      if (!parsed || Date.now() - parsed.savedAt > STORE_TTL || !Array.isArray(parsed.msgs)) return [];
-      return parsed.msgs.filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.text === "string").slice(-STORE_CAP);
+      const stored = parseStoredChat<Msg>(window.localStorage.getItem(storeKey), Date.now());
+      if (!stored) return [];
+      if (stored.expired) {
+        // Stale on return: discard locally now; the mount effect
+        // files the server session's end (timeout reason, no end
+        // screen — the same as an in-page timeout end).
+        window.localStorage.removeItem(storeKey);
+        expiredRef.current = true;
+        return [];
+      }
+      const restored = stored.msgs.filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.text === "string").slice(-STORE_CAP);
+      activityRef.current = stored.lastActivityAt;
+      snapshotRef.current = restored;
+      return restored;
     } catch { return []; }
   });
   const [input, setInput] = useState("");
@@ -135,30 +160,60 @@ export default function AssistantChat({ restaurantName, brand, scopeParam, onPic
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [msgs, open]);
 
-  // Persist settled transcripts (never mid-stream partials).
+  // Persist settled transcripts (never mid-stream partials). The
+  // blob carries lastActivityAt — the moment the last message
+  // landed — which drives the 30-minute return expiry. It advances
+  // ONLY when the message list itself changes (a new array), never
+  // on a mere restore or re-render, so opening the page cannot keep
+  // a dead conversation alive.
   useEffect(() => {
     if (!storeKey || busy) return;
     try {
-      if (msgs.length === 0) window.localStorage.removeItem(storeKey);
-      else window.localStorage.setItem(storeKey, JSON.stringify({ savedAt: Date.now(), msgs: msgs.slice(-STORE_CAP) }));
+      if (msgs.length === 0) { window.localStorage.removeItem(storeKey); snapshotRef.current = msgs; return; }
+      if (msgs !== snapshotRef.current) { activityRef.current = Date.now(); snapshotRef.current = msgs; }
+      window.localStorage.setItem(storeKey, JSON.stringify({ savedAt: Date.now(), lastActivityAt: activityRef.current, msgs: msgs.slice(-STORE_CAP) }));
     } catch { /* private mode / quota — chat just won't persist */ }
   }, [msgs, busy, storeKey]);
 
   // Context switch (dine-in session closed → a new one opened): load
   // the new key's transcript; with clearOnKeyChange the old session's
-  // transcript is deleted outright.
+  // transcript is deleted outright. The same 30-minute return expiry
+  // applies to the newly selected context's stored chat.
   useEffect(() => {
     if (prevKeyRef.current === storeKey) return;
     const prev = prevKeyRef.current;
     prevKeyRef.current = storeKey;
     if (clearOnKeyChange && prev) { try { window.localStorage.removeItem(prev); } catch { /* ignore */ } }
-    if (!storeKey) { setMsgs([]); return; }
+    if (!storeKey) { setMsgs([]); snapshotRef.current = []; activityRef.current = 0; return; }
     try {
-      const raw = window.localStorage.getItem(storeKey);
-      const parsed = raw ? (JSON.parse(raw) as { savedAt: number; msgs: Msg[] }) : null;
-      setMsgs(parsed && Date.now() - parsed.savedAt <= STORE_TTL && Array.isArray(parsed.msgs) ? parsed.msgs.slice(-STORE_CAP) : []);
+      const stored = parseStoredChat<Msg>(window.localStorage.getItem(storeKey), Date.now());
+      if (stored?.expired) {
+        window.localStorage.removeItem(storeKey);
+        activityRef.current = 0;
+        snapshotRef.current = [];
+        setMsgs([]);
+        void fileServerEnd("auto");
+        return;
+      }
+      const restored = stored && Array.isArray(stored.msgs) ? stored.msgs.slice(-STORE_CAP) : [];
+      activityRef.current = stored?.lastActivityAt ?? 0;
+      snapshotRef.current = restored;
+      setMsgs(restored);
     } catch { setMsgs([]); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storeKey, clearOnKeyChange]);
+
+  // A stored chat that was already stale at load was discarded by
+  // the initializer; file its server end once, here (fire-and-
+  // forget, the timeout reason, no end screen — exactly the
+  // in-page timeout end, just triggered by returning too late).
+  const filedRef = useRef(false);
+  useEffect(() => {
+    if (filedRef.current) return;
+    filedRef.current = true;
+    if (expiredRef.current) { expiredRef.current = false; void fileServerEnd("auto"); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => () => {
     if (tickerRef.current) window.clearInterval(tickerRef.current);
@@ -397,6 +452,26 @@ export default function AssistantChat({ restaurantName, brand, scopeParam, onPic
 
   const scopeBody = () => Object.fromEntries(new URLSearchParams(scopeParam));
 
+  /** File the server-side end of the current visitor session: close
+      the transcript (feedback rides along), rotate the session and
+      clear its rate-limit bucket, so the next chat starts with a
+      fresh budget and no carried context. Fail-soft by design — the
+      local reset is the guest-visible truth, and the server rotates
+      on the next ask regardless. */
+  async function fileServerEnd(reason: string, opts?: { rating?: number; comment?: string }) {
+    try {
+      await fetch("/api/assistant", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          ...scopeBody(), action: "end", endReason: reason,
+          ...(opts?.rating ? { rating: opts.rating } : {}),
+          ...(opts?.comment ? { feedback: opts.comment } : {}),
+        }),
+      });
+    } catch { /* the local reset already happened; server rotates on next ask anyway */ }
+  }
+
   async function endChat(opts?: { reason?: string; rating?: number; comment?: string }) {
     clearInactivity();
     clearBeat();
@@ -409,20 +484,7 @@ export default function AssistantChat({ restaurantName, brand, scopeParam, onPic
     setLimitHit(false);
     setStaffState(null);
     setStaffOpen(false);
-    // Server side: close the transcript (feedback rides along), rotate
-    // the visitor session + clear its rate-limit bucket, so the next
-    // chat starts with a fresh budget and context.
-    try {
-      await fetch("/api/assistant", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          ...scopeBody(), action: "end", endReason: opts?.reason ?? "manual",
-          ...(opts?.rating ? { rating: opts.rating } : {}),
-          ...(opts?.comment ? { feedback: opts.comment } : {}),
-        }),
-      });
-    } catch { /* the local reset already happened; server rotates on next ask anyway */ }
+    await fileServerEnd(opts?.reason ?? "manual", opts);
   }
 
   /** Guest-initiated end → the END SCREEN replaces the conversation
@@ -521,7 +583,14 @@ export default function AssistantChat({ restaurantName, brand, scopeParam, onPic
   return (
     <>
       {!open && !overlayOpen && (
-        <button onClick={() => setOpen(true)}
+        <button onClick={() => {
+          // Return expiry at open time too: this page may have sat
+          // open past the 30 minutes since the last message — end
+          // the stale chat silently (no end screen, same as the
+          // in-page timeout end) before the sheet rises.
+          if (msgs.length > 0 && activityRef.current > 0 && Date.now() - activityRef.current > CHAT_INACTIVITY_EXPIRY_MS) void endChat({ reason: "auto" });
+          setOpen(true);
+        }}
           className={`fixed right-4 z-40 h-[54px] w-[54px] rounded-full flex items-center justify-center bg-white/55 backdrop-blur-md backdrop-saturate-150 border border-white/60 ring-1 ring-stone-900/5 shadow-[0_8px_28px_rgba(28,25,23,0.22)] transition active:scale-95 ${raised
             ? raisedLg
               ? "bottom-[calc(76px+max(0.75rem,env(safe-area-inset-bottom)))]"

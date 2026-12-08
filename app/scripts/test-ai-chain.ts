@@ -237,6 +237,81 @@ async function main() {
     assert.equal(records[1].fellBackFrom, "groq");
   });
 
+  // --- The cascade (2026-12-08 fix): a fast cloud failure must walk
+  // the remaining clouds before the guest is committed to local. ---
+
+  await test("cascade: groq 429 -> nvidia serves while local is still grinding", async () => {
+    const t0 = Date.now();
+    const { result, records } = await collect(
+      [att("groq", { failHttp: 429 }), att("nvidia", { delayMs: 30, text: "nvidia answer." }), att("ollama", { delayMs: 5000, text: "local answer." })],
+      surface({ hedgeLocal: true }));
+    assert.equal(result?.providerId, "nvidia");
+    assert.equal(result?.full, "nvidia answer.");
+    assert.ok(Date.now() - t0 < 2000, `cascade took ${Date.now() - t0}ms`);
+    assert.equal(records.length, 2);
+    assert.equal(records[0].providerId, "groq");
+    assert.equal(records[0].outcome, "rate_limited");
+    assert.equal(records[1].providerId, "nvidia");
+    assert.equal(records[1].outcome, "served");
+    assert.equal(records[1].fellBackFrom, "groq");
+    assert.ok(!records.some((r) => r.providerId === "ollama"), "race loser local emits no record");
+  });
+
+  await test("cascade: two clouds fail -> third cloud serves, fellBackFrom walks the chain", async () => {
+    const { result, records } = await collect(
+      [att("groq", { failHttp: 429 }), att("nvidia", { failHttp: 503 }), att("gemini", { delayMs: 20, text: "gemini answer." }), att("ollama", { delayMs: 5000 })],
+      surface({ hedgeLocal: true }));
+    assert.equal(result?.providerId, "gemini");
+    assert.deepEqual(records.map((r) => [r.providerId, r.outcome, r.fellBackFrom]), [
+      ["groq", "rate_limited", null],
+      ["nvidia", "error", "groq"],
+      ["gemini", "served", "nvidia"],
+    ]);
+  });
+
+  await test("cascade: cloud timeout drops to the NEXT cloud, not straight to local", async () => {
+    const { result, records } = await collect(
+      [att("groq", { delayMs: 600 }), att("nvidia", { delayMs: 30, text: "nvidia answer." }), att("ollama", { delayMs: 5000 })],
+      surface({ hedgeLocal: true, firstTokenTimeoutMs: 50 }));
+    assert.equal(result?.providerId, "nvidia");
+    assert.equal(records[0].providerId, "groq");
+    assert.equal(records[0].outcome, "timeout");
+    assert.equal(records[1].providerId, "nvidia");
+    assert.equal(records[1].fellBackFrom, "groq");
+  });
+
+  await test("cascade: local fails fast too -> clouds continue and serve", async () => {
+    const { result, records } = await collect(
+      [att("groq", { failHttp: 429 }), att("nvidia", { delayMs: 40, text: "nvidia answer." }), att("ollama", { fail: true })],
+      surface({ hedgeLocal: true }));
+    assert.equal(result?.providerId, "nvidia");
+    const local = records.find((r) => r.providerId === "ollama");
+    assert.equal(local?.outcome, "error");
+    assert.equal(records[records.length - 1].providerId, "nvidia");
+    assert.equal(records[records.length - 1].outcome, "served");
+  });
+
+  await test("cascade: all clouds fail -> local floor still serves", async () => {
+    const { result, records } = await collect(
+      [att("groq", { failHttp: 429 }), att("nvidia", { failHttp: 503 }), att("ollama", { delayMs: 20, text: "local answer." })],
+      surface({ hedgeLocal: true }));
+    assert.equal(result?.providerId, "ollama");
+    assert.equal(result?.full, "local answer.");
+    assert.equal(records[records.length - 1].outcome, "served");
+    assert.equal(records[records.length - 1].fellBackFrom, "nvidia");
+  });
+
+  await test("floor deadline: wedged local fails fast when a floor deadline is set", async () => {
+    const t0 = Date.now();
+    const { result, records } = await collect(
+      [att("groq", { failHttp: 429 }), att("ollama", { delayMs: 5000, text: "local answer." })],
+      surface({ hedgeLocal: true, floorFirstTokenTimeoutMs: 60 }));
+    assert.equal(result, null);
+    assert.ok(Date.now() - t0 < 2000, `floor deadline took ${Date.now() - t0}ms`);
+    const local = records.find((r) => r.providerId === "ollama");
+    assert.equal(local?.outcome, "timeout");
+  });
+
   console.log(`\n${passed} tests passed${process.exitCode ? " (with failures above)" : ""}`);
 }
 

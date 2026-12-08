@@ -21,8 +21,13 @@ const sections = [
 ];
 const doc = head + "\n" + sections.join("\n");
 
-// Small doc: unchanged
-assert.equal(trimKnowledgeDoc(doc, "anything"), doc);
+// Small doc: content unchanged except the [id N] markers, which the
+// cloud copy always strips (cards are matched server-side by name;
+// the ids are pure token waste for a cloud model).
+const stripped = doc.replace(/\[id \d+\] /g, "");
+assert.equal(trimKnowledgeDoc(doc, "anything"), stripped);
+assert.ok(!trimKnowledgeDoc(doc, "anything").includes("[id "), "ids stripped");
+assert.ok(trimKnowledgeDoc(doc, "anything").includes("Ember Burger | $16.00"), "names/prices kept");
 
 // Question about sushi: head kept whole, sushi section kept, doc shrinks
 const t = trimKnowledgeDoc(doc + "\n" + sections.join("\n"), "do you have sushi or nigiri?");
