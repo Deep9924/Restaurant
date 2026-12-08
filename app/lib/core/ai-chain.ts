@@ -47,7 +47,7 @@ export function providerDefs(env: Env): ProviderDef[] {
     // are trimmed (trimKnowledgeDoc below), and a TPM 429 falls
     // through the chain like any other 429.
     { id: "groq", label: "Groq", kind: "openai", baseUrl: "https://api.groq.com/openai/v1", apiKeyEnv: "GROQ_API_KEY", model: env.GROQ_MODEL || "openai/gpt-oss-120b" },
-    { id: "nvidia", label: "NVIDIA", kind: "openai", baseUrl: "https://integrate.api.nvidia.com/v1", apiKeyEnv: "NVIDIA_API_KEY", model: env.NVIDIA_MODEL || "meta/llama-3.3-70b-instruct" },
+    { id: "nvidia", label: "NVIDIA", kind: "openai", baseUrl: "https://integrate.api.nvidia.com/v1", apiKeyEnv: "NVIDIA_API_KEY", model: env.NVIDIA_MODEL || "nvidia/nemotron-3.5-lightning-30b-a3b" },
     { id: "gemini", label: "Google Gemini", kind: "openai", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", apiKeyEnv: "GEMINI_API_KEY", model: env.GEMINI_MODEL || "gemini-2.5-flash-lite", trainsOnData: true },
     { id: "cloudflare", label: "Cloudflare", kind: "openai", baseUrl: "https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1", apiKeyEnv: "CLOUDFLARE_API_KEY", accountEnv: "CLOUDFLARE_ACCOUNT_ID", model: env.CLOUDFLARE_MODEL || "@cf/meta/llama-3.3-70b-fp8-fast" },
     { id: "ollama", label: "Local model (on this server)", kind: "ollama", baseUrl: env.OLLAMA_URL || "http://127.0.0.1:11434", model: env.OLLAMA_MODEL || "qwen2.5:3b" },
