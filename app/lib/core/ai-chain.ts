@@ -127,15 +127,42 @@ export function resolveChain(surface: ChainSurface, env: Env): ProviderDef[] {
     and RETURNS the full raw text. Transports live with the caller. */
 export interface ChainAttempt {
   providerId: string;
+  model: string;
   run: (signal: AbortSignal) => AsyncGenerator<string, string>;
 }
+
+/** A provider answered with an HTTP error status. Transports throw
+    this so the chain can classify the failure for tracking (429 is a
+    rate limit; anything else is a plain error). */
+export class HttpFailure extends Error {
+  constructor(public status: number, message?: string) { super(message ?? `HTTP ${status}`); }
+}
+
+export type AttemptOutcome = "served" | "rate_limited" | "error" | "timeout" | "validation_failed";
 
 /** The attempt failed before producing any token (HTTP error, network
     error, first-token timeout, empty reply). The chain falls through
     to the next provider. An error AFTER the first token is NOT this —
     it propagates, and the caller ends the answer via its existing
-    stopped/failed handling (no cross-provider resume mid-stream). */
-export class PreTokenFailure extends Error {}
+    stopped/failed handling (no cross-provider resume mid-stream).
+    `outcome` classifies the failure for the tracking log. */
+export class PreTokenFailure extends Error {
+  constructor(message: string, public outcome: "rate_limited" | "error" | "timeout" = "error") { super(message); }
+}
+
+/** One attempt's tracking record (metadata only — never prompts,
+    answers, or keys). Emitted by runChain via opts.onAttempt: the
+    winner and every failed attempt each produce exactly one record. */
+export interface AttemptRecord {
+  providerId: string;
+  model: string;
+  outcome: AttemptOutcome;
+  ttftMs: number | null;
+  totalMs: number;
+  /** The provider attempted immediately before this one in the same
+      chain run, or null when this attempt was first. */
+  fellBackFrom: string | null;
+}
 
 export interface ChainResult { full: string; providerId: string }
 
@@ -163,7 +190,7 @@ async function* drainAttempt(att: ChainAttempt, opts: DrainOpts): AsyncGenerator
           try {
             next = await Promise.race([
               gen.next(),
-              new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new PreTokenFailure("first-token timeout")), opts.firstTokenTimeoutMs as number); }),
+              new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new PreTokenFailure("first-token timeout", "timeout")), opts.firstTokenTimeoutMs as number); }),
             ]);
           } finally { clearTimeout(timer); }
         } else {
@@ -171,7 +198,11 @@ async function* drainAttempt(att: ChainAttempt, opts: DrainOpts): AsyncGenerator
         }
       } catch (e) {
         if (opts.externalSignal?.aborted) throw e;
-        if (!sawDelta) throw e instanceof PreTokenFailure ? e : new PreTokenFailure(e instanceof Error ? e.message : String(e));
+        if (!sawDelta) {
+          if (e instanceof PreTokenFailure) throw e;
+          if (e instanceof HttpFailure) throw new PreTokenFailure(e.message, e.status === 429 ? "rate_limited" : "error");
+          throw new PreTokenFailure(e instanceof Error ? e.message : String(e));
+        }
         throw e; // mid-stream: no resume, caller handles
       }
       if (next.done) {
@@ -197,9 +228,10 @@ async function* drainAttempt(att: ChainAttempt, opts: DrainOpts): AsyncGenerator
     timeout, it is dropped and the already-running local attempt
     continues — the guest never waits out a dead provider. Returns a
     virtual attempt whose drain resolves to the winner. */
-function hedgedAttempt(cloud: ChainAttempt, local: ChainAttempt, cloudTimeoutMs: number, onWinner: (providerId: string) => void): ChainAttempt {
+function hedgedAttempt(cloud: ChainAttempt, local: ChainAttempt, cloudTimeoutMs: number, onWinner: (providerId: string) => void, onEvent?: (providerId: string, outcome: "timeout" | "error" | "rate_limited") => void): ChainAttempt {
   return {
     providerId: `${cloud.providerId}+hedge`,
+    model: "",
     run: (signal) => (async function* (): AsyncGenerator<string, string> {
       const ctrls = { cloud: new AbortController(), local: new AbortController() };
       const link = (c: AbortController) => { if (signal.aborted) c.abort(); else signal.addEventListener("abort", () => c.abort(), { once: true }); };
@@ -226,6 +258,7 @@ function hedgedAttempt(cloud: ChainAttempt, local: ChainAttempt, cloudTimeoutMs:
           // Cloud stalled past its first-token budget: drop it; the
           // already-running local attempt serves (its pending first
           // pull is awaited, not re-issued).
+          onEvent?.(cloud.providerId, "timeout");
           ctrls.cloud.abort();
           try { await gCloud.return(""); } catch { /* ignore */ }
           onWinner(local.providerId);
@@ -234,8 +267,16 @@ function hedgedAttempt(cloud: ChainAttempt, local: ChainAttempt, cloudTimeoutMs:
         } else if ("err" in raced && raced.err) {
           // One side failed before its first token: the other serves.
           const cloudFailed = raced.who === "cloud";
-          if (cloudFailed) { ctrls.cloud.abort(); onWinner(local.providerId); winnerGen = gLocal; winnerFirst = await pLocal; }
-          else { ctrls.local.abort(); onWinner(cloud.providerId); winnerGen = gCloud; winnerFirst = await pCloud; }
+          onEvent?.(cloudFailed ? cloud.providerId : local.providerId, raced.err instanceof HttpFailure && raced.err.status === 429 ? "rate_limited" : "error");
+          try {
+            if (cloudFailed) { ctrls.cloud.abort(); onWinner(local.providerId); winnerGen = gLocal; winnerFirst = await pLocal; }
+            else { ctrls.local.abort(); onWinner(cloud.providerId); winnerGen = gCloud; winnerFirst = await pCloud; }
+          } catch (e2) {
+            // The surviving side failed too: log it as well, then let
+            // the failure propagate (the chain moves past the hedge).
+            onEvent?.(cloudFailed ? local.providerId : cloud.providerId, e2 instanceof HttpFailure && e2.status === 429 ? "rate_limited" : "error");
+            throw e2;
+          }
         } else if ("v" in raced) {
           const cloudWon = raced.who === "cloud";
           const loserCtrl = cloudWon ? ctrls.local : ctrls.cloud;
@@ -275,6 +316,11 @@ export interface RunChainOpts {
       failure: the chain tries the next provider. */
   validate: (full: string) => boolean;
   signal?: AbortSignal;
+  /** Tracking hook: called once per attempt (winner and failures)
+      with metadata only. Fire-and-forget — a slow or throwing hook
+      must never affect the answer, so callers should not await
+      anything inside it. */
+  onAttempt?: (rec: AttemptRecord) => void;
 }
 
 /** Run the chain: yields the winning attempt's deltas (plus, when a
@@ -285,22 +331,52 @@ export interface RunChainOpts {
     all failed validation, returns the FIRST produced text (the caller
     builds its safe fallback from it, matching lone-local behaviour);
     if no attempt produced anything, returns null. */
+interface Produced { full: string; providerId: string; model: string; ttftMs: number | null; totalMs: number }
+
 export async function* runChain(attempts: ChainAttempt[], opts: RunChainOpts): AsyncGenerator<string, ChainResult | null> {
   const started = Date.now();
   const { surface } = opts;
   const tried = new Set<string>();
   let firstProduced: ChainResult | null = null;
 
-  const tryAttempt = async function* (att: ChainAttempt, timeoutMs: number | null): AsyncGenerator<string, ChainResult | null> {
+  // Tracking: every attempt emits exactly one record. fellBackFrom is
+  // the provider attempted immediately before it in this run.
+  let prevProvider: string | null = null;
+  const emit = (rec: Omit<AttemptRecord, "fellBackFrom">) => {
+    try { opts.onAttempt?.({ ...rec, fellBackFrom: prevProvider }); } catch { /* tracking never breaks an answer */ }
+    prevProvider = rec.providerId;
+  };
+
+  const tryAttempt = async function* (att: ChainAttempt, timeoutMs: number | null): AsyncGenerator<string, Produced | null> {
     tried.add(att.providerId);
-    let result: ChainResult | null = null;
+    const t0 = Date.now();
+    let ttftMs: number | null = null;
     const g = drainAttempt(att, { firstTokenTimeoutMs: timeoutMs, externalSignal: opts.signal });
-    for (;;) {
-      const n = await g.next();
-      if (n.done) { result = { full: n.value, providerId: att.providerId }; break; }
-      yield n.value;
+    try {
+      for (;;) {
+        const n = await g.next();
+        if (n.done) return { full: n.value, providerId: att.providerId, model: att.model, ttftMs, totalMs: Date.now() - t0 };
+        if (ttftMs === null) ttftMs = Date.now() - t0;
+        yield n.value;
+      }
+    } catch (e) {
+      // The synthetic hedge attempt never emits its own row: its two
+      // real sides report through the hedge's event hook instead.
+      const synthetic = att.providerId.includes("+hedge");
+      if (e instanceof PreTokenFailure) {
+        if (!synthetic) emit({ providerId: att.providerId, model: att.model, outcome: e.outcome, ttftMs: null, totalMs: Date.now() - t0 });
+        return null;
+      }
+      if (!synthetic) emit({ providerId: att.providerId, model: att.model, outcome: "error", ttftMs, totalMs: Date.now() - t0 });
+      throw e;
     }
-    return result;
+  };
+
+  /** Emit the served/validation_failed record for a produced reply. */
+  const settle = (p: Produced): boolean => {
+    const valid = opts.validate(p.full);
+    emit({ providerId: p.providerId, model: p.model, outcome: valid ? "served" : "validation_failed", ttftMs: p.ttftMs, totalMs: p.totalMs });
+    return valid;
   };
 
   let idx = 0;
@@ -308,10 +384,17 @@ export async function* runChain(attempts: ChainAttempt[], opts: RunChainOpts): A
   const localAtt = attempts.find((a) => a.providerId === "ollama");
   if (surface.hedgeLocal && localAtt && attempts.length >= 2 && attempts[0].providerId !== "ollama") {
     let hedgeWinner = "";
-    const hedge = hedgedAttempt(attempts[0], localAtt, surface.firstTokenTimeoutMs, (id) => { hedgeWinner = id; });
+    const hedgeT0 = Date.now();
+    const hedge = hedgedAttempt(attempts[0], localAtt, surface.firstTokenTimeoutMs,
+      (id) => { hedgeWinner = id; },
+      (providerId, outcome) => {
+        const dropped = attempts.find((a) => a.providerId === providerId);
+        emit({ providerId, model: dropped?.model ?? "", outcome, ttftMs: null, totalMs: Date.now() - hedgeT0 });
+      });
     // The hedge resolves its own winner; report the real provider id.
     const hedgeRun: ChainAttempt = {
       providerId: hedge.providerId,
+      model: "",
       run: (signal) => (async function* (): AsyncGenerator<string, string> {
         const g = hedge.run(signal);
         let full = "";
@@ -323,18 +406,19 @@ export async function* runChain(attempts: ChainAttempt[], opts: RunChainOpts): A
         }
       })(),
     };
-    let hedgedResult: ChainResult | null = null;
+    let produced: Produced | null = null;
     try {
-      hedgedResult = yield* tryAttempt(hedgeRun, null);
+      produced = yield* tryAttempt(hedgeRun, null);
     } catch (e) {
       if (!(e instanceof PreTokenFailure)) throw e;
     }
     tried.add(attempts[0].providerId); tried.add("ollama");
     idx = 1;
-    if (hedgedResult) {
-      const res = { full: hedgedResult.full, providerId: hedgeWinner || attempts[0].providerId };
-      if (opts.validate(res.full)) return res;
-      firstProduced ??= res;
+    if (produced) {
+      const winnerId = hedgeWinner || attempts[0].providerId;
+      const res: Produced = { ...produced, providerId: winnerId, model: attempts.find((a) => a.providerId === winnerId)?.model ?? "" };
+      if (settle(res)) return { full: res.full, providerId: res.providerId };
+      firstProduced ??= { full: res.full, providerId: res.providerId };
     }
   }
 
@@ -347,15 +431,15 @@ export async function* runChain(attempts: ChainAttempt[], opts: RunChainOpts): A
       if (localAtt && !tried.has("ollama")) continue; // loop will reach it
       break;
     }
-    let result: ChainResult | null = null;
+    let produced: Produced | null = null;
     try {
-      result = yield* tryAttempt(att, isLocal ? null : surface.firstTokenTimeoutMs);
+      produced = yield* tryAttempt(att, isLocal ? null : surface.firstTokenTimeoutMs);
     } catch (e) {
       if (!(e instanceof PreTokenFailure)) throw e;
     }
-    if (!result) continue;
-    if (opts.validate(result.full)) return result;
-    firstProduced ??= result;
+    if (!produced) continue;
+    if (settle(produced)) return { full: produced.full, providerId: produced.providerId };
+    firstProduced ??= { full: produced.full, providerId: produced.providerId };
   }
   return firstProduced;
 }

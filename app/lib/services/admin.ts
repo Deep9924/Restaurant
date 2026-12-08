@@ -8,6 +8,7 @@ import { token, passwordHash, passwordMatches, pinHash, isLegacySecret } from "@
 import { clientKey, isLocked, recordFailure, clearFailures } from "@/lib/api/ratelimit";
 import { ok, fail, type SvcResult } from "@/lib/api/respond";
 import { touchPublic, touchMarketplace } from "@/lib/services/cache";
+import { aiUsageStats } from "@/lib/services/ai-log";
 
 // Platform administration (scope §24): the operator's layer, fully
 // separate from every tenant. Email + password only (scrypt), its own
@@ -103,6 +104,10 @@ export async function adminData(admin: { email: string }): Promise<SvcResult> {
       planDays: p.planDays, amountCents: p.amountCents, startsAt: p.startsAt, endsAt: p.endsAt,
       status: p.status === "active" && p.endsAt <= t ? "expired" : p.status,
     })),
+    // AI provider-chain usage (§25 addendum): per provider + surface,
+    // today and the last 7 days — the data the chain order (config in
+    // lib/core/ai-chain.ts) gets tuned from. No UI reordering.
+    aiUsage: await aiUsageStats(),
   });
 }
 

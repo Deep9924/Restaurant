@@ -2,7 +2,7 @@
 // mocked provider attempts — no network, no DB. Run:
 //   npx tsx scripts/test-ai-chain.ts
 import assert from "node:assert";
-import { providerDefs, providerConfigured, resolveChain, runChain, chatSurface, PreTokenFailure, type ChainAttempt, type ChainSurface } from "../lib/core/ai-chain";
+import { providerDefs, providerConfigured, resolveChain, runChain, chatSurface, PreTokenFailure, HttpFailure, type AttemptRecord, type ChainAttempt, type ChainSurface } from "../lib/core/ai-chain";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void> | void) {
@@ -15,13 +15,15 @@ const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((res, rej)
   signal?.addEventListener("abort", () => { clearTimeout(t); rej(new Error("aborted")); }, { once: true });
 });
 
-interface Behavior { delayMs?: number; text?: string; fail?: boolean; started?: string[] }
+interface Behavior { delayMs?: number; text?: string; fail?: boolean; failHttp?: number; started?: string[] }
 function att(id: string, b: Behavior = {}): ChainAttempt {
   return {
     providerId: id,
+    model: `${id}-model`,
     run: (signal) => (async function* (): AsyncGenerator<string, string> {
       b.started?.push(id);
       if (b.delayMs) await sleep(b.delayMs, signal);
+      if (b.failHttp) throw new HttpFailure(b.failHttp);
       if (b.fail) throw new Error("HTTP 429");
       const text = b.text ?? `${id} answer.`;
       yield text;
@@ -31,11 +33,12 @@ function att(id: string, b: Behavior = {}): ChainAttempt {
 }
 
 async function collect(attempts: ChainAttempt[], surface: ChainSurface, validate: (f: string) => boolean = () => true) {
-  const gen = runChain(attempts, { surface, validate });
+  const records: AttemptRecord[] = [];
+  const gen = runChain(attempts, { surface, validate, onAttempt: (r) => records.push(r) });
   const deltas: string[] = [];
   for (;;) {
     const n = await gen.next();
-    if (n.done) return { deltas, result: n.value };
+    if (n.done) return { deltas, result: n.value, records };
     deltas.push(n.value);
   }
 }
@@ -158,6 +161,7 @@ async function main() {
   await test("mid-stream error propagates (no cross-provider resume)", async () => {
     const bad: ChainAttempt = {
       providerId: "groq",
+      model: "groq-model",
       run: () => (async function* (): AsyncGenerator<string, string> {
         yield "partial ";
         throw new Error("stream died");
@@ -166,6 +170,71 @@ async function main() {
     await assert.rejects(
       collect([bad, att("ollama")], surface()),
       (e: Error) => !(e instanceof PreTokenFailure) && e.message === "stream died");
+  });
+
+  await test("tracking: winner emits one served record, later providers none", async () => {
+    const { records } = await collect([att("groq"), att("nvidia"), att("ollama")], surface());
+    assert.equal(records.length, 1);
+    assert.equal(records[0].providerId, "groq");
+    assert.equal(records[0].model, "groq-model");
+    assert.equal(records[0].outcome, "served");
+    assert.equal(records[0].fellBackFrom, null);
+    assert.ok(records[0].ttftMs !== null && records[0].totalMs >= 0);
+  });
+
+  await test("tracking: 429 -> rate_limited record, winner carries fellBackFrom", async () => {
+    const { records } = await collect([att("groq", { failHttp: 429 }), att("nvidia"), att("ollama")], surface());
+    assert.equal(records.length, 2);
+    assert.equal(records[0].providerId, "groq");
+    assert.equal(records[0].outcome, "rate_limited");
+    assert.equal(records[0].ttftMs, null);
+    assert.equal(records[1].providerId, "nvidia");
+    assert.equal(records[1].outcome, "served");
+    assert.equal(records[1].fellBackFrom, "groq");
+  });
+
+  await test("tracking: 5xx -> error record", async () => {
+    const { records } = await collect([att("groq", { failHttp: 503 }), att("ollama")], surface());
+    assert.equal(records[0].outcome, "error");
+    assert.equal(records[1].outcome, "served");
+  });
+
+  await test("tracking: first-token timeout -> timeout record", async () => {
+    const { records } = await collect([att("groq", { delayMs: 400 }), att("nvidia")], surface());
+    assert.equal(records[0].providerId, "groq");
+    assert.equal(records[0].outcome, "timeout");
+    assert.equal(records[1].outcome, "served");
+    assert.equal(records[1].fellBackFrom, "groq");
+  });
+
+  await test("tracking: invalid reply -> validation_failed record", async () => {
+    const validate = (f: string) => f.includes("good");
+    const { records } = await collect(
+      [att("groq", { text: "bad price." }), att("nvidia", { text: "good answer." })], surface(), validate);
+    assert.equal(records[0].outcome, "validation_failed");
+    assert.ok(records[0].ttftMs !== null);
+    assert.equal(records[1].outcome, "served");
+    assert.equal(records[1].fellBackFrom, "groq");
+  });
+
+  await test("tracking: hedge stall logs cloud timeout + local served", async () => {
+    const { records } = await collect(
+      [att("groq", { delayMs: 600 }), att("ollama", { delayMs: 90, text: "local answer." })],
+      surface({ hedgeLocal: true, firstTokenTimeoutMs: 50 }));
+    const cloud = records.find((r) => r.providerId === "groq");
+    const local = records.find((r) => r.providerId === "ollama");
+    assert.equal(cloud?.outcome, "timeout");
+    assert.equal(local?.outcome, "served");
+    assert.equal(local?.fellBackFrom, "groq");
+    assert.equal(local?.model, "ollama-model");
+    assert.ok(!records.some((r) => r.providerId.includes("+hedge")), "no synthetic hedge rows");
+  });
+
+  await test("tracking: all attempts fail -> one record each, none served", async () => {
+    const { records } = await collect([att("groq", { fail: true }), att("ollama", { fail: true })], surface());
+    assert.equal(records.length, 2);
+    assert.ok(records.every((r) => r.outcome !== "served"));
+    assert.equal(records[1].fellBackFrom, "groq");
   });
 
   console.log(`\n${passed} tests passed${process.exitCode ? " (with failures above)" : ""}`);

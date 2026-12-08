@@ -6,7 +6,8 @@ import { btnDark, btnOutline, btnSmOutline, cardCls, inputCls } from "@/componen
 interface Overview { restaurants: number; listed: number; unlisted: number; ordersToday: number; revenueTodayCents: number; activeFeatured: number }
 interface TenantRow { id: number; name: string; slug: string; customDomain: string; domainVerified: boolean; listed: boolean; status: string; ordersToday: number }
 interface PromoRow { id: number; restaurantName: string; planDays: number; amountCents: number; status: string; startsAt: number; endsAt: number }
-interface AdminData { admin: { email: string }; overview: Overview; restaurants: TenantRow[]; promotions: PromoRow[] }
+interface AiUsageRow { surface: string; provider: string; model: string; attempts: number; served: number; servedPct: number; avgTotalMs: number | null; fellBackPct: number }
+interface AdminData { admin: { email: string }; overview: Overview; restaurants: TenantRow[]; promotions: PromoRow[]; aiUsage: { today: AiUsageRow[]; last7: AiUsageRow[] } }
 
 const fmtDay = (ms: number) => new Date(ms).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" });
 const post = async (body: Record<string, unknown>) => {
@@ -169,6 +170,36 @@ export default function AdminPage() {
             </tbody>
           </table>
         </div>
+        <h2 className="font-display text-lg mt-8 mb-1">AI usage</h2>
+        <p className="text-[13px] text-stone-500 mb-3">Assistant provider chain — every attempt is logged (metadata only). Chain order is config in the AI layer; use this data to tune it.</p>
+        {([["Today", data.aiUsage.today], ["Last 7 days (incl. today)", data.aiUsage.last7]] as const).map(([label, rows]) => (
+          <div key={label} className="mb-4">
+            <h3 className="text-sm font-semibold mb-2">{label}</h3>
+            <div className={`${cardCls} overflow-x-auto`}>
+              <table className="w-full text-sm min-w-[680px]">
+                <thead><tr className="text-left text-stone-500 border-b border-stone-100">
+                  <th className="px-4 py-2.5 font-medium">Surface</th><th className="px-4 py-2.5 font-medium">Provider</th>
+                  <th className="px-4 py-2.5 font-medium">Attempts</th><th className="px-4 py-2.5 font-medium">Served</th>
+                  <th className="px-4 py-2.5 font-medium">Avg total (served)</th><th className="px-4 py-2.5 font-medium">Fell back</th>
+                </tr></thead>
+                <tbody>
+                  {rows.map((u) => (
+                    <tr key={`${u.surface}-${u.provider}`} className="border-b border-stone-50 last:border-0">
+                      <td className="px-4 py-2.5">{u.surface}</td>
+                      <td className="px-4 py-2.5 font-medium">{u.provider} <span className="text-stone-400 font-normal">{u.model}</span></td>
+                      <td className="px-4 py-2.5 tabular-nums">{u.attempts}</td>
+                      <td className="px-4 py-2.5 tabular-nums">{u.served} ({u.servedPct}%)</td>
+                      <td className="px-4 py-2.5 tabular-nums">{u.avgTotalMs !== null ? `${(u.avgTotalMs / 1000).toFixed(1)}s` : "—"}</td>
+                      <td className="px-4 py-2.5 tabular-nums">{u.fellBackPct}%</td>
+                    </tr>
+                  ))}
+                  {rows.length === 0 && <tr><td className="px-4 py-3 text-stone-500" colSpan={6}>No AI generations logged yet.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ))}
+
         <p className="text-xs text-stone-400 mt-6">Marketplace listing is controlled per restaurant above; the Featured rail follows active promotions. Billing and plans are parked until platform pricing is decided. Support impersonation is not part of v1 — when it lands it will be audit-logged.</p>
       </div>
     </main>
