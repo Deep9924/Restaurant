@@ -6,6 +6,7 @@ export const restaurants = sqliteTable("restaurants", {
   slug: text("slug").notNull(),
   tagline: text("tagline").notNull().default(""),
   address: text("address").notNull().default(""),
+  phone: text("phone").notNull().default(""),
   timezone: text("timezone").notNull().default("America/Regina"),
   currency: text("currency").notNull().default("CAD"),
   primaryColor: text("primary_color").notNull().default("#b3401e"),
@@ -212,6 +213,7 @@ export const orders = sqliteTable("orders", {
   guestName: text("guest_name").notNull().default("Guest"),
   deviceId: text("device_id"),
   subtotalCents: integer("subtotal_cents").notNull().default(0),
+  discountCents: integer("discount_cents").notNull().default(0), // website promo code discount, taken off the subtotal before tax
   gstCents: integer("gst_cents").notNull().default(0),
   pstCents: integer("pst_cents").notNull().default(0),
   taxCents: integer("tax_cents").notNull().default(0),
@@ -339,6 +341,24 @@ export const pairedDevices = sqliteTable("paired_devices", {
   revokedAt: integer("revoked_at"),
 });
 
+// Owner-managed promo codes for WEBSITE checkout (scope §27). Distinct
+// from menu promotions (scheduled dish specials) and from Featured
+// placements below: a guest types the code at checkout, the discount
+// comes off the subtotal before tax, validated server-side only.
+export const webPromos = sqliteTable("web_promos", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  restaurantId: integer("restaurant_id").notNull(),
+  code: text("code").notNull(),
+  kind: text("kind").notNull().default("pct"), // pct | amt
+  value: integer("value").notNull(), // pct: whole percent (10 = 10% off) · amt: cents off
+  startsAt: integer("starts_at"), // null = no window start
+  endsAt: integer("ends_at"), // null = no window end
+  maxUses: integer("max_uses"), // null = unlimited
+  usedCount: integer("used_count").notNull().default(0),
+  active: integer("active").notNull().default(1),
+  createdAt: integer("created_at").notNull(),
+});
+
 // Featured placements on the platform marketplace (scope §20). A paid
 // boost with a time window; while active the tenant sorts first in the
 // marketplace and appears in the Featured rail, with a Featured tag.
@@ -398,6 +418,46 @@ export const assistantDocs = sqliteTable("assistant_docs", {
   restaurantId: integer("restaurant_id").primaryKey(),
   doc: text("doc").notNull(),
   builtAt: integer("built_at").notNull(),
+});
+
+// AI provider-chain tracking (scope §25 addendum, 2026-12-08): one row
+// per provider ATTEMPT (the winner and every failed attempt), metadata
+// only — never prompts, answers, or keys. This is the data the chain
+// order gets tuned from; the platform admin shows it under "AI usage".
+// outcome: served | rate_limited | error | timeout | validation_failed.
+export const aiGenerations = sqliteTable("ai_generations", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  restaurantId: integer("restaurant_id").notNull(),
+  surface: text("surface").notNull(),
+  provider: text("provider").notNull(),
+  model: text("model").notNull(),
+  ttftMs: integer("ttft_ms"),
+  totalMs: integer("total_ms").notNull(),
+  outcome: text("outcome").notNull(),
+  fellBackFrom: text("fell_back_from"),
+  createdAt: integer("created_at").notNull(),
+});
+
+// Assistant chat transcripts (scope §25 addendum, 2026-12-08): one row
+// per visitor chat, kept server-side so the owner can spot abuse
+// (limit-hammering) and read answer quality. Unlike ai_generations
+// this DOES store message content — that is its purpose. endReason:
+// manual | auto | limit | staff | null (still open). rating/feedback
+// come from the end-of-chat screen. Retention: 90 days, pruned on the
+// write path like ai_generations.
+export const chatTranscripts = sqliteTable("chat_transcripts", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  restaurantId: integer("restaurant_id").notNull(),
+  visitorSid: text("visitor_sid").notNull(),
+  context: text("context").notNull(), // dinein | website
+  tableLabel: text("table_label"),
+  messagesJson: text("messages_json").notNull().default("[]"), // [{role,text,at}]
+  startedAt: integer("started_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+  endedAt: integer("ended_at"),
+  endReason: text("end_reason"),
+  rating: integer("rating"),
+  feedback: text("feedback"),
 });
 
 // Public-cache versions (scope §26): per-tenant + marketplace counters

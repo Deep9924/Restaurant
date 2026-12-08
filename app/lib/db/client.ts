@@ -35,7 +35,7 @@ class Db {
 }
 
 const DDL = `
-CREATE TABLE IF NOT EXISTS restaurants (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, slug TEXT NOT NULL, tagline TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '', timezone TEXT NOT NULL DEFAULT 'America/Regina', currency TEXT NOT NULL DEFAULT 'CAD', primary_color TEXT NOT NULL DEFAULT '#b3401e', accent_color TEXT NOT NULL DEFAULT '#d97706', cover_url TEXT NOT NULL DEFAULT '', review_url TEXT NOT NULL DEFAULT '', gst_bps INTEGER NOT NULL DEFAULT 500, pst_bps INTEGER NOT NULL DEFAULT 600, liquor_bps INTEGER NOT NULL DEFAULT 1000, tip_presets TEXT NOT NULL DEFAULT '[10,15,18,20]', perimeter_lat TEXT NOT NULL DEFAULT '', perimeter_lng TEXT NOT NULL DEFAULT '', perimeter_radius_m INTEGER NOT NULL DEFAULT 100, order_review_mode TEXT NOT NULL DEFAULT 'auto', testing_mode INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'active', delivery_json TEXT NOT NULL DEFAULT '{}', split_json TEXT NOT NULL DEFAULT '{}', setup_json TEXT NOT NULL DEFAULT '{}', created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS restaurants (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, slug TEXT NOT NULL, tagline TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', timezone TEXT NOT NULL DEFAULT 'America/Regina', currency TEXT NOT NULL DEFAULT 'CAD', primary_color TEXT NOT NULL DEFAULT '#b3401e', accent_color TEXT NOT NULL DEFAULT '#d97706', cover_url TEXT NOT NULL DEFAULT '', review_url TEXT NOT NULL DEFAULT '', gst_bps INTEGER NOT NULL DEFAULT 500, pst_bps INTEGER NOT NULL DEFAULT 600, liquor_bps INTEGER NOT NULL DEFAULT 1000, tip_presets TEXT NOT NULL DEFAULT '[10,15,18,20]', perimeter_lat TEXT NOT NULL DEFAULT '', perimeter_lng TEXT NOT NULL DEFAULT '', perimeter_radius_m INTEGER NOT NULL DEFAULT 100, order_review_mode TEXT NOT NULL DEFAULT 'auto', testing_mode INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'active', delivery_json TEXT NOT NULL DEFAULT '{}', split_json TEXT NOT NULL DEFAULT '{}', setup_json TEXT NOT NULL DEFAULT '{}', created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS staff_users (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL, pin_hash TEXT NOT NULL, email TEXT, password_hash TEXT, active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS auth_sessions (token TEXT PRIMARY KEY, staff_id INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS stations (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, name TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0);
@@ -63,6 +63,11 @@ CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, rest
 CREATE TABLE IF NOT EXISTS promotions (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, plan_days INTEGER NOT NULL, amount_cents INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'active', starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, payment_id INTEGER, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS cache_versions (key TEXT PRIMARY KEY, version INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS assistant_docs (restaurant_id INTEGER PRIMARY KEY, doc TEXT NOT NULL, built_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS ai_generations (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, surface TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, ttft_ms INTEGER, total_ms INTEGER NOT NULL, outcome TEXT NOT NULL, fell_back_from TEXT, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_ai_generations_created ON ai_generations (created_at);
+CREATE INDEX IF NOT EXISTS idx_ai_generations_provider ON ai_generations (provider);
+CREATE TABLE IF NOT EXISTS chat_transcripts (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, visitor_sid TEXT NOT NULL, context TEXT NOT NULL, table_label TEXT, messages_json TEXT NOT NULL DEFAULT '[]', started_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, ended_at INTEGER, end_reason TEXT, rating INTEGER, feedback TEXT);
+CREATE INDEX IF NOT EXISTS idx_chat_transcripts_restaurant ON chat_transcripts (restaurant_id, updated_at);
 CREATE TABLE IF NOT EXISTS platform_admins (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS platform_sessions (token TEXT PRIMARY KEY, admin_id INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS platform_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, admin_email TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
@@ -97,6 +102,7 @@ function init() {
   // multi-tenant foundation existed.
   const rcols = cols("restaurants");
   const addCol = (name: string, ddl: string) => { if (!rcols.includes(name)) raw.exec(`ALTER TABLE restaurants ADD COLUMN ${ddl}`); };
+  addCol("phone", "phone TEXT NOT NULL DEFAULT ''");
   addCol("logo_url", "logo_url TEXT NOT NULL DEFAULT ''");
   addCol("theme_preset", "theme_preset TEXT NOT NULL DEFAULT 'classic'");
   addCol("cuisine", "cuisine TEXT NOT NULL DEFAULT ''");
@@ -116,6 +122,11 @@ function init() {
   const icols = cols("menu_items");
   if (!icols.includes("is_chef_special")) raw.exec("ALTER TABLE menu_items ADD COLUMN is_chef_special INTEGER NOT NULL DEFAULT 0");
   if (!icols.includes("new_until")) raw.exec("ALTER TABLE menu_items ADD COLUMN new_until INTEGER");
+  // Website promo codes (scope §27): the codes table + the discount
+  // column on orders (discount comes off the subtotal before tax).
+  raw.exec("CREATE TABLE IF NOT EXISTS web_promos (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, code TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'pct', value INTEGER NOT NULL, starts_at INTEGER, ends_at INTEGER, max_uses INTEGER, used_count INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL)");
+  const ocols = cols("orders");
+  if (!ocols.includes("discount_cents")) raw.exec("ALTER TABLE orders ADD COLUMN discount_cents INTEGER NOT NULL DEFAULT 0");
   const db = drizzle(new Db(raw) as never, { schema });
   return db;
 }

@@ -14,7 +14,7 @@ import type { OwnerActFn } from "@/components/owner/types";
 export function SettingsTab({ state, act, setMsg }: { state: OwnerState; act: OwnerActFn; setMsg: (m: string) => void }) {
   const r = state.restaurant;
   const [f, setF] = useState({
-    name: r.name, tagline: r.tagline, address: r.address, primaryColor: r.primaryColor, accentColor: r.accentColor,
+    name: r.name, tagline: r.tagline, address: r.address, phone: r.phone ?? "", primaryColor: r.primaryColor, accentColor: r.accentColor,
     coverUrl: r.coverUrl, reviewUrl: r.reviewUrl, gstBps: String(r.gstBps), pstBps: String(r.pstBps), liquorBps: String(r.liquorBps),
     perimeterLat: r.perimeterLat, perimeterLng: r.perimeterLng, perimeterRadiusM: String(r.perimeterRadiusM),
     logoUrl: r.logoUrl ?? "", cuisine: r.cuisine ?? "", area: r.area ?? "", themePreset: r.themePreset ?? "classic",
@@ -63,6 +63,7 @@ export function SettingsTab({ state, act, setMsg }: { state: OwnerState; act: Ow
           <input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Restaurant name" aria-label="Restaurant name" className={inp} />
           <input value={f.tagline} onChange={(e) => setF({ ...f, tagline: e.target.value })} placeholder="Tagline" aria-label="Tagline" className={inp} />
           <input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} placeholder="Address" aria-label="Address" className={`${inp} sm:col-span-2`} />
+          <input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="Phone (shown when a website guest taps “Talk to staff” in the chat)" aria-label="Phone" type="tel" autoComplete="tel" className={`${inp} sm:col-span-2`} />
           <input value={f.coverUrl} onChange={(e) => setF({ ...f, coverUrl: e.target.value })} placeholder="Cover photo URL" aria-label="Cover photo URL" className={`${inp} sm:col-span-2`} />
           <input value={f.logoUrl} onChange={(e) => setF({ ...f, logoUrl: e.target.value })} placeholder="Logo URL (square works best)" aria-label="Logo URL" className={`${inp} sm:col-span-2`} />
           <input value={f.reviewUrl} onChange={(e) => setF({ ...f, reviewUrl: e.target.value })} placeholder="Google review link" aria-label="Google review link" className={`${inp} sm:col-span-2`} />

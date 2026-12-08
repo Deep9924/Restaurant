@@ -17,6 +17,7 @@ import { PromotionsTab } from "@/components/owner/PromotionsTab";
 import { StaffTab } from "@/components/owner/StaffTab";
 import { ScreensTab } from "@/components/owner/ScreensTab";
 import { SetupTab, setupDoneCount } from "@/components/owner/SetupTab";
+import { ChatsTab } from "@/components/owner/ChatsTab";
 
 export default function OwnerPage() {
   const [authed, setAuthed] = useState<boolean | null>(null);
@@ -55,8 +56,8 @@ export default function OwnerPage() {
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200 px-4 py-2.5 flex flex-wrap items-center gap-2">
         <h1 className="font-display text-xl mr-1">{r.name} <span className="text-stone-400 text-[15px]">· Owner</span></h1>
         <TabsList className="overflow-x-auto no-scrollbar max-w-full" aria-label="Owner sections">
-          {["dashboard", "menu", "promotions", "tables", "settings", "website", "promote", "staff", "screens", "setup"].map((t) => (
-            <TabsTrigger key={t} value={t} className="shrink-0 min-h-11 px-3.5">{t === "tables" ? "Tables & QR" : t === "website" ? "Website & embed" : t === "promote" ? "Promote" : t}</TabsTrigger>
+          {["dashboard", "menu", "promotions", "tables", "settings", "website", "promote", "staff", "screens", "chats", "setup"].map((t) => (
+            <TabsTrigger key={t} value={t} className="shrink-0 min-h-11 px-3.5">{t === "tables" ? "Tables & QR" : t === "website" ? "Website & embed" : t === "promote" ? "Promote" : t === "chats" ? "Chats" : t}</TabsTrigger>
           ))}
         </TabsList>
         <span className="ml-auto text-sm text-stone-500 tabular-nums">Setup: {doneCount} of 10 done</span>
@@ -72,6 +73,7 @@ export default function OwnerPage() {
         <TabsContent value="promote"><PromoteTab state={state} act={act} ask={ask} /></TabsContent>
         <TabsContent value="staff"><StaffTab state={state} act={act} ask={ask} /></TabsContent>
         <TabsContent value="screens"><ScreensTab state={state} act={act} ask={ask} /></TabsContent>
+        <TabsContent value="chats"><ChatsTab act={act} /></TabsContent>
         <TabsContent value="setup"><SetupTab state={state} act={act} onGo={setTab} /></TabsContent>
       </div>
       </Tabs>

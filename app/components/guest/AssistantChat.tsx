@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, Copy, Download, MessageCircle, MoreVertical, RotateCcw, Send, Share2, Square, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Copy, Download, HandPlatter, MessageCircle, MoreVertical, Phone, RotateCcw, Send, Share2, Square, Star, X } from "lucide-react";
 import { money } from "@/components/shared/format";
 import { useAnyOverlayOpen } from "@/lib/client/overlay";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
@@ -86,8 +86,23 @@ export default function AssistantChat({ restaurantName, brand, scopeParam, onPic
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [menuView, setMenuView] = useState<null | "main" | "export">(null);
+  const [staffOpen, setStaffOpen] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [copied, setCopied] = useState(false);
+  // End-of-chat END SCREEN: when the guest ends the chat themselves
+  // (menu End chat, or "I'm good" at the check-in), the conversation
+  // is replaced by this screen — feedback (stars + optional
+  // suggestion) and Export together — and Done/Skip performs the
+  // actual end + reset. The idle timeout auto-end never shows it.
+  const [endView, setEndView] = useState<null | "rate" | "thanks">(null);
+  const [rating, setRating] = useState(0);
+  const [suggestion, setSuggestion] = useState("");
+  // Human escape hatch + limit state: "Talk to staff" lives in the
+  // header menu at all times; hitting a rate limit raises the same
+  // path in-line instead of a dead end.
+  const [limitHit, setLimitHit] = useState(false);
+  const [staffState, setStaffState] = useState<null | { called?: boolean; phone?: string; address?: string; error?: string }>(null);
+  const dineIn = new URLSearchParams(scopeParam).has("t");
   // Inactivity state machine: idle → waiting (clock running since the
   // last settled answer) → checkin (check-in posted, second clock) →
   // ending (closing line on screen, brief beat, then reset).
@@ -173,20 +188,20 @@ export default function AssistantChat({ restaurantName, brand, scopeParam, onPic
   const beginAutoEnd = () => {
     clearInactivity();
     clearBeat();
-    if (!openRef.current) { setPhase("idle"); void endChat(); return; }
+    if (!openRef.current) { setPhase("idle"); void endChat({ reason: "auto" }); return; }
     setMsgs((cur) => [...cur, { role: "assistant", text: CLOSING_TEXT, closing: true }]);
     setPhase("ending");
-    beatRef.current = window.setTimeout(() => { setPhase("idle"); void endChat(); }, CLOSING_BEAT_MS);
+    beatRef.current = window.setTimeout(() => { setPhase("idle"); void endChat({ reason: "auto" }); }, CLOSING_BEAT_MS);
   };
 
   const resolveCheckin = () => setPhase("waiting");
 
   // A settled assistant answer starts the inactivity clock.
   useEffect(() => {
-    if (busy || phase !== "idle") return;
+    if (busy || phase !== "idle" || endView) return;
     const last = msgs[msgs.length - 1];
     if (last && last.role === "assistant" && !last.checkin && !last.closing) setPhase("waiting");
-  }, [busy, msgs, phase]);
+  }, [busy, msgs, phase, endView]);
 
   // Arm the clock from the settled state. It never runs while a
   // generation is in flight, and any change to the transcript or
@@ -194,7 +209,7 @@ export default function AssistantChat({ restaurantName, brand, scopeParam, onPic
   // check-in out by a full interval.
   useEffect(() => {
     clearInactivity();
-    if (busy || phase === "idle" || phase === "ending") return;
+    if (busy || phase === "idle" || phase === "ending" || endView) return;
     const last = msgs[msgs.length - 1];
     if (!last || last.role !== "assistant" || last.closing) return;
     const fast = fastTimers();
@@ -205,7 +220,7 @@ export default function AssistantChat({ restaurantName, brand, scopeParam, onPic
     }
     return clearInactivity;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [msgs, busy, phase]);
+  }, [msgs, busy, phase, endView]);
 
   const setLast = (patch: Partial<Msg>) =>
     setMsgs((cur) => cur.map((m, i) => (i === cur.length - 1 ? { ...m, ...patch } : m)));
@@ -289,8 +304,9 @@ export default function AssistantChat({ restaurantName, brand, scopeParam, onPic
         body: JSON.stringify({ ...Object.fromEntries(new URLSearchParams(scopeParam)), messages: history.filter((m) => !m.checkin && !m.closing).map((m) => ({ role: m.role, text: m.text })) }),
       });
       if (!res.ok || !res.body) {
-        const j = (await res.json().catch(() => ({}))) as { error?: string };
+        const j = (await res.json().catch(() => ({}))) as { error?: string; limit?: boolean };
         stopTicker();
+        if (j.limit) setLimitHit(true);
         setLast({ text: res.status === 429 || res.status === 503 ? (j.error ?? FALLBACK) : FALLBACK, failed: true });
         finishBusy();
         return;
@@ -381,7 +397,7 @@ export default function AssistantChat({ restaurantName, brand, scopeParam, onPic
 
   const scopeBody = () => Object.fromEntries(new URLSearchParams(scopeParam));
 
-  async function endChat() {
+  async function endChat(opts?: { reason?: string; rating?: number; comment?: string }) {
     clearInactivity();
     clearBeat();
     setPhase("idle");
@@ -390,16 +406,62 @@ export default function AssistantChat({ restaurantName, brand, scopeParam, onPic
     setMsgs([]);
     setMenuView(null);
     setConfirmEnd(false);
-    // Server side: rotate the visitor session + clear its rate-limit
-    // bucket, so the next chat starts with a fresh budget and context.
+    setLimitHit(false);
+    setStaffState(null);
+    setStaffOpen(false);
+    // Server side: close the transcript (feedback rides along), rotate
+    // the visitor session + clear its rate-limit bucket, so the next
+    // chat starts with a fresh budget and context.
     try {
       await fetch("/api/assistant", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...scopeBody(), action: "end" }),
+        body: JSON.stringify({
+          ...scopeBody(), action: "end", endReason: opts?.reason ?? "manual",
+          ...(opts?.rating ? { rating: opts.rating } : {}),
+          ...(opts?.comment ? { feedback: opts.comment } : {}),
+        }),
       });
     } catch { /* the local reset already happened; server rotates on next ask anyway */ }
   }
+
+  /** Guest-initiated end → the END SCREEN replaces the conversation
+      (feedback + export together); Done/Skip runs the real end. */
+  const openEndScreen = () => {
+    clearInactivity();
+    clearBeat();
+    setPhase("idle");
+    if (busy) haltExchange("silent");
+    setMenuView(null);
+    setConfirmEnd(false);
+    setRating(0);
+    setSuggestion("");
+    setEndView("rate");
+  };
+
+  const finishEndScreen = (withFeedback: boolean) => {
+    const fb = withFeedback ? { rating: rating || undefined, comment: suggestion.trim() || undefined } : {};
+    setEndView(null);
+    void endChat({ reason: "manual", ...fb });
+    setOpen(false);
+  };
+
+  /** Talk to staff: dine-in raises a waiter call on this table's open
+      session; website returns the restaurant's phone/address to show. */
+  const callStaff = async () => {
+    setStaffState({});
+    try {
+      const res = await fetch("/api/assistant", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...scopeBody(), action: "staff" }),
+      });
+      const j = (await res.json().catch(() => ({}))) as { called?: boolean; phone?: string; address?: string; error?: string };
+      if (j.called) setStaffState({ called: true });
+      else if (j.error) setStaffState({ error: j.error });
+      else setStaffState({ phone: j.phone ?? "", address: j.address ?? "" });
+    } catch { setStaffState({ error: "Could not reach the restaurant — please ask a staff member in person." }); }
+  };
 
   const armEnd = () => {
     setConfirmEnd(true);
@@ -485,16 +547,17 @@ export default function AssistantChat({ restaurantName, brand, scopeParam, onPic
             <MessageCircle size={16} />
             <p className="font-semibold text-[13px] flex-1">Ask {restaurantName}</p>
             <button onClick={() => { setMenuView((v) => (v ? null : "main")); setConfirmEnd(false); }} className="min-h-9 min-w-9 flex items-center justify-center rounded-full active:bg-white/20" aria-label="Chat options" aria-expanded={menuView !== null}><MoreVertical size={17} /></button>
-            <button onClick={() => setOpen(false)} className="min-h-9 min-w-9 flex items-center justify-center rounded-full active:bg-white/20" aria-label="Close assistant"><X size={17} /></button>
+            <button onClick={() => { if (endView) finishEndScreen(endView === "thanks"); else setOpen(false); }} className="min-h-9 min-w-9 flex items-center justify-center rounded-full active:bg-white/20" aria-label="Close assistant"><X size={17} /></button>
             {menuView && (
               <>
                 <button className="absolute left-0 right-0 top-full h-[100dvh] cursor-default" aria-hidden="true" tabIndex={-1} onClick={() => setMenuView(null)} />
                 <div className="absolute right-2 top-full mt-1.5 z-10 w-52 rounded-xl bg-white text-stone-800 shadow-xl border border-stone-200 py-1 overflow-hidden">
                   {menuView === "main" ? (
                     <>
+                      <button onClick={() => { setMenuView(null); setStaffOpen(true); if (!dineIn) void callStaff(); }} className={menuBtnCls}><HandPlatter size={15} /> Talk to staff</button>
                       <button disabled={msgs.length === 0} onClick={() => setMenuView("export")} className={menuBtnCls}>Export chat</button>
                       <button disabled={msgs.length === 0}
-                        onClick={() => { if (confirmEnd) void endChat(); else armEnd(); }}
+                        onClick={() => { if (confirmEnd) { setMenuView(null); openEndScreen(); } else armEnd(); }}
                         className={`${menuBtnCls} ${confirmEnd ? "text-red-700 font-semibold" : "text-red-700"}`}>
                         {confirmEnd ? "Tap again to confirm" : "End chat"}
                       </button>
@@ -513,6 +576,54 @@ export default function AssistantChat({ restaurantName, brand, scopeParam, onPic
               </>
             )}
           </div>
+          {endView ? (
+            /* END SCREEN: replaces the conversation wholesale (the
+               chat is over — it is not a card inside the scroll).
+               Feedback + Export live together here; Done/Skip runs
+               the real end + reset via finishEndScreen. */
+            <div className="flex-1 overflow-y-auto overscroll-contain px-4 pt-6 pb-4 min-h-0">
+              {endView === "thanks" ? (
+                <div className="text-center pt-8">
+                  <p className="font-display text-[22px] leading-tight">Thanks for the feedback</p>
+                  <p className="text-sm text-stone-500 mt-1.5">It&rsquo;s saved with this chat for the restaurant to read.</p>
+                </div>
+              ) : (
+                <>
+                  <p className="font-display text-[22px] leading-tight text-center">How helpful was this chat?</p>
+                  <div className="flex justify-center gap-1 mt-3" role="radiogroup" aria-label="Rate this chat">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <button key={n} type="button" role="radio" aria-checked={rating === n} aria-label={`${n} star${n > 1 ? "s" : ""}`}
+                        onClick={() => setRating(n)} className="min-h-11 min-w-11 flex items-center justify-center rounded-full active:bg-stone-100">
+                        <Star size={30} className={n <= rating ? "fill-amber-400 text-amber-400" : "text-stone-300"} />
+                      </button>
+                    ))}
+                  </div>
+                  <input value={suggestion} onChange={(e) => setSuggestion(e.target.value)} maxLength={300}
+                    placeholder="Anything we should do better? (optional)" aria-label="Suggestion (optional)"
+                    className="w-full mt-3 min-h-11 rounded-full border border-stone-300 px-4 text-base outline-none transition focus:border-stone-500 focus:ring-2 focus:ring-stone-900/10" />
+                  <div className="flex gap-2 mt-4">
+                    <button type="button" onClick={() => finishEndScreen(false)} className="flex-1 min-h-12 rounded-full border border-stone-300 text-[15px] font-medium text-stone-700 active:bg-stone-100">Skip</button>
+                    <button type="button" disabled={!rating && !suggestion.trim()} onClick={() => setEndView("thanks")}
+                      className="flex-1 min-h-12 rounded-full text-[15px] font-semibold text-white disabled:opacity-40 active:brightness-90" style={{ background: brand }}>Submit</button>
+                  </div>
+                </>
+              )}
+              <div className="mt-8 border-t border-stone-200 pt-4">
+                <p className="text-sm font-medium">Export this chat</p>
+                <div className="flex gap-2 mt-2.5">
+                  <button type="button" onClick={() => void shareTranscript()} className="flex-1 min-h-11 rounded-full border border-stone-300 text-sm font-medium inline-flex items-center justify-center gap-1.5 active:bg-stone-100"><Share2 size={15} /> Share</button>
+                  <button type="button" onClick={downloadTranscript} className="flex-1 min-h-11 rounded-full border border-stone-300 text-sm font-medium inline-flex items-center justify-center gap-1.5 active:bg-stone-100"><Download size={15} /> Download</button>
+                  <button type="button" onClick={() => void copyTranscript()} className="flex-1 min-h-11 rounded-full border border-stone-300 text-sm font-medium inline-flex items-center justify-center gap-1.5 active:bg-stone-100">
+                    {copied ? <Check size={15} className="text-emerald-600" /> : <Copy size={15} />} {copied ? "Copied" : "Copy"}
+                  </button>
+                </div>
+              </div>
+              {endView === "thanks" && (
+                <button type="button" onClick={() => finishEndScreen(true)} className="w-full mt-6 min-h-12 rounded-full text-[15px] font-semibold text-white active:brightness-90" style={{ background: brand }}>Done</button>
+              )}
+            </div>
+          ) : (
+          <>
           <div ref={listRef} className="flex-1 overflow-y-auto overscroll-contain px-3 pt-4 pb-3 space-y-2 min-h-0">
             {msgs.length === 0 && (
               <p className="text-[13px] leading-normal text-stone-500">Ask about dishes, prices, today's specials, or allergens. Answers come from this restaurant's menu.</p>
@@ -570,7 +681,7 @@ export default function AssistantChat({ restaurantName, brand, scopeParam, onPic
                       full 3-minute clock. */}
                   {m.checkin && phase === "checkin" && i === msgs.length - 1 && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
-                      <button onClick={beginAutoEnd} className="min-h-11 px-3.5 rounded-full text-sm font-medium text-white transition active:brightness-90" style={{ background: brand }}>
+                      <button onClick={openEndScreen} className="min-h-11 px-3.5 rounded-full text-sm font-medium text-white transition active:brightness-90" style={{ background: brand }}>
                         I&rsquo;m good — end chat
                       </button>
                       <button onClick={resolveCheckin} className="min-h-11 px-3.5 rounded-full text-sm font-medium border border-stone-300 text-stone-700 transition active:bg-stone-100">
@@ -582,6 +693,56 @@ export default function AssistantChat({ restaurantName, brand, scopeParam, onPic
               </div>
             ))}
           </div>
+          {/* Limit banner: hitting a rate limit raises the human path
+              in-line — never a dead end. */}
+          {limitHit && !staffOpen && (
+            <div className="shrink-0 px-3 pt-2.5">
+              <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5 flex items-center gap-2">
+                <p className="text-[13px] leading-snug flex-1">You&rsquo;ve hit the chat limit for now — staff can help from here.</p>
+                <button type="button" onClick={() => { setStaffOpen(true); if (!dineIn) void callStaff(); }}
+                  className="shrink-0 min-h-11 px-3.5 rounded-full text-sm font-semibold text-white active:brightness-90" style={{ background: brand }}>Talk to staff</button>
+              </div>
+            </div>
+          )}
+          {/* Talk to staff panel: dine-in raises a real waiter call on
+              this table's session; website shows the restaurant's
+              phone (tap to call) or address. */}
+          {staffOpen && (
+            <div className="shrink-0 px-3 pt-2.5">
+              <div className="rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-3">
+                <div className="flex items-center gap-2">
+                  <HandPlatter size={16} className="text-stone-500" />
+                  <p className="text-sm font-semibold flex-1">Talk to staff</p>
+                  <button type="button" onClick={() => setStaffOpen(false)} className="min-h-9 min-w-9 flex items-center justify-center rounded-full text-stone-500 active:bg-stone-200/70" aria-label="Close staff panel"><X size={16} /></button>
+                </div>
+                {dineIn ? (
+                  staffState?.called ? (
+                    <p className="text-sm text-stone-600 mt-1.5">Staff have been called — someone is on the way to your table.</p>
+                  ) : staffState?.error ? (
+                    <p className="text-sm text-red-700 mt-1.5">{staffState.error}</p>
+                  ) : (
+                    <>
+                      <p className="text-sm text-stone-600 mt-1.5">A staff member will come to your table.</p>
+                      <button type="button" onClick={() => void callStaff()} className="mt-2.5 min-h-11 px-4 rounded-full text-sm font-semibold text-white active:brightness-90" style={{ background: brand }}>Call staff to my table</button>
+                    </>
+                  )
+                ) : staffState?.phone ? (
+                  <p className="text-sm text-stone-600 mt-1.5">
+                    Call the restaurant:{" "}
+                    <a href={`tel:${staffState.phone.replace(/[^+\d]/g, "")}`} className="inline-flex items-center gap-1 font-semibold text-stone-900 underline underline-offset-2 min-h-11">
+                      <Phone size={14} /> {staffState.phone}
+                    </a>
+                  </p>
+                ) : staffState?.address ? (
+                  <p className="text-sm text-stone-600 mt-1.5">The restaurant hasn&rsquo;t listed a phone number — staff at {staffState.address} can help in person.</p>
+                ) : staffState?.error ? (
+                  <p className="text-sm text-red-700 mt-1.5">{staffState.error}</p>
+                ) : (
+                  <p className="text-sm text-stone-500 mt-1.5">Getting the restaurant&rsquo;s details…</p>
+                )}
+              </div>
+            </div>
+          )}
           {/* Composer = the sheet's footer: flush to the bottom edge,
               full-bleed, hairline divider above, sheet-matching
               background, safe-area padding below — no floating row,
@@ -606,6 +767,8 @@ export default function AssistantChat({ restaurantName, brand, scopeParam, onPic
               </button>
             )}
           </div>
+          </>
+          )}
         </DrawerContent>
       </Drawer>
     </>

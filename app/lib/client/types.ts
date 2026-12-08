@@ -21,6 +21,11 @@ export interface MenuPromotion {
   kind: string; value: number; days: number[]; startDate: string; endDate: string;
   startMin: number | null; endMin: number | null; active: number; liveNow?: boolean;
 }
+export interface WebPromo {
+  id: number; code: string; kind: string; value: number;
+  startsAt: number | null; endsAt: number | null; maxUses: number | null;
+  usedCount: number; active: number;
+}
 export interface MenuCategory { id: number; name: string; items: MenuItem[] }
 
 /* ---- Guest ---- */
@@ -75,7 +80,7 @@ export type ConfirmSpec = { title: string; description?: string; label: string; 
 export type AskFn = (c: ConfirmSpec) => void;
 export interface OwnerState {
   restaurant: {
-    id: number; name: string; tagline: string; address: string; primaryColor: string; accentColor: string;
+    id: number; name: string; tagline: string; address: string; phone?: string; primaryColor: string; accentColor: string;
     coverUrl: string; reviewUrl: string; gstBps: number; pstBps: number; liquorBps: number;
     logoUrl: string; themePreset: string; cuisine: string; area: string; listed: number;
     hours: { open?: string; close?: string };
@@ -86,6 +91,7 @@ export interface OwnerState {
   };
   menu: MenuCategory[];
   menuPromotions?: MenuPromotion[];
+  webPromos?: WebPromo[];
   tables: { id: number; label: string; seats: number; section: string; qrToken: string; active: number; posX: number | null; posY: number | null; shape: string }[];
   staff: { id: number; name: string; role: string; email: string | null; active: number }[];
   screens: { id: number; name: string; role: string; code: string; status: string; lastSeenAt: number | null }[];
@@ -102,6 +108,10 @@ export interface OwnerState {
     active: { id: number; planDays: number; amountCents: number; startsAt: number; endsAt: number } | null;
     plans: { days: number; amountCents: number }[];
   };
+  assistant?: {
+    providers: { id: string; label: string; configured: boolean }[];
+    recent: { provider: string; at: number }[];
+  };
 }
 
 /* ---- Website ordering ---- */
@@ -110,7 +120,7 @@ export interface OwnerState {
 export interface WebFeeQuote { available: boolean; distanceKm: number; deliveryFeeCents?: number; etaMin?: number }
 export interface WebView {
   suspended?: boolean;
-  restaurant: { name: string; tagline: string; address: string; primaryColor: string; accentColor: string; coverUrl: string; logoUrl: string; themePreset: string; slug: string; orderReviewMode: string; assistantEnabled?: boolean; geo: { lat: number; lng: number } | null };
+  restaurant: { name: string; tagline: string; address: string; phone?: string; primaryColor: string; accentColor: string; coverUrl: string; logoUrl: string; themePreset: string; slug: string; orderReviewMode: string; assistantEnabled?: boolean; hours: { open?: string; close?: string }; timezone: string; geo: { lat: number; lng: number } | null };
   menu: MenuCategory[];
   tax: { gstBps: number; pstBps: number; liquorBps: number };
   delivery: { radiusKm: number; prepPaddingMin: number };

@@ -15,7 +15,8 @@ import { normaliseDomain, verifyDomainToken, DOMAIN_CNAME_TARGET, DOMAIN_A_TARGE
 import { createPayment } from "@/lib/services/payments";
 import { issueDeviceCredential, revokeDevicesForScreen } from "@/lib/services/devices";
 import { promoActiveNow } from "@/lib/services/promos";
-import { invalidateKnowledge } from "@/lib/services/assistant";
+import { invalidateKnowledge, assistantProviderStatus } from "@/lib/services/assistant";
+import { listTranscripts, getTranscript } from "@/lib/services/chat-log";
 import { touchPublic } from "@/lib/services/cache";
 import { warmTenant } from "@/lib/services/warm";
 import type { StaffSafe } from "@/lib/services/auth";
@@ -86,9 +87,10 @@ export async function getOwnerView(staff: StaffSafe) {
   const promo = await activePromotion(r.id);
   const menuPromos = (await db.select().from(T.menuPromotions).where(eq(T.menuPromotions.restaurantId, r.id)).orderBy(T.menuPromotions.id))
     .map((p) => ({ ...p, days: J<number[]>(p.daysJson, []), liveNow: promoActiveNow(p, r.timezone || "America/Regina") }));
+  const webPromos = await db.select().from(T.webPromos).where(eq(T.webPromos.restaurantId, r.id)).orderBy(T.webPromos.id);
   return {
     restaurant: { ...r, tipPresets: J(r.tipPresets, [10, 15, 18, 20]), delivery: deliverySettingsFor(r), split: J(r.splitJson, { allowed: true }), hours: J<{ open?: string; close?: string }>(r.hoursJson, {}) },
-    menu, tables, staff: staffRows, screens: scr, stations, menuPromotions: menuPromos,
+    menu, tables, staff: staffRows, screens: scr, stations, menuPromotions: menuPromos, webPromos,
     report: { ordersToday: todaysOrders.length, salesCents, tipsCents, paymentsToday: todaysPays.length, byKind, rewardsIssued, delivery: deliveryReport },
     setup: setupDerived, audit: auditRows.slice(-20).reverse(),
     // Platform presence (scope §20): subdomain, custom domain, embed.
@@ -105,6 +107,10 @@ export async function getOwnerView(staff: StaffSafe) {
       active: promo ? { id: promo.id, planDays: promo.planDays, amountCents: promo.amountCents, startsAt: promo.startsAt, endsAt: promo.endsAt } : null,
       plans: PROMOTION_PLANS.map((p) => ({ ...p })),
     },
+    // AI provider chain status (scope §25 addendum): which providers
+    // are configured on the server (yes/no only — keys are never
+    // exposed) and who served the last few answers in this process.
+    assistant: assistantProviderStatus(),
   };
 }
 
@@ -138,7 +144,7 @@ async function ownerActionInner(staff: StaffSafe, body: Record<string, unknown>)
 
   if (action === "saveSettings") {
     const patch: Record<string, unknown> = {};
-    for (const k of ["name", "tagline", "address", "primaryColor", "accentColor", "coverUrl", "reviewUrl", "perimeterLat", "perimeterLng", "logoUrl", "cuisine", "area"]) {
+    for (const k of ["name", "tagline", "address", "phone", "primaryColor", "accentColor", "coverUrl", "reviewUrl", "perimeterLat", "perimeterLng", "logoUrl", "cuisine", "area"]) {
       if (typeof body[k] === "string") patch[k] = body[k];
     }
     if (typeof body.primaryColor === "string") {
@@ -191,6 +197,16 @@ async function ownerActionInner(staff: StaffSafe, body: Record<string, unknown>)
     if (Object.keys(patch).length) { await db.update(T.restaurants).set(patch).where(eq(T.restaurants.id, r.id)); await invalidateKnowledge(r.id); void warmTenant(r.id); }
     await audit(r.id, actor, "settings.save", "restaurant", r.id, Object.keys(patch).join(","));
     return ok({ ok: true });
+  }
+
+  if (action === "chatTranscripts") {
+    return ok({ transcripts: await listTranscripts(r.id) });
+  }
+
+  if (action === "chatTranscript") {
+    const t = await getTranscript(r.id, Number(body.id));
+    if (!t) return fail(404, "Chat not found");
+    return ok({ transcript: t });
   }
 
   if (action === "setupStep") {
@@ -297,6 +313,45 @@ async function ownerActionInner(staff: StaffSafe, body: Record<string, unknown>)
     await invalidateKnowledge(r.id);
     void warmTenant(r.id);
     await audit(r.id, actor, "promo.delete", "menu_promotion", Number(body.id), existing.name);
+    return ok({ ok: true });
+  }
+  if (action === "saveWebPromo") {
+    // Website checkout promo codes (scope §27). Code is normalized to
+    // uppercase; uniqueness is per restaurant (a duplicate save against
+    // another row's code is rejected).
+    const v = (body.webPromo ?? {}) as Record<string, unknown>;
+    const code = String(v.code ?? "").trim().toUpperCase().replace(/\s+/g, "");
+    if (!/^[A-Z0-9][A-Z0-9_-]{1,23}$/.test(code)) return fail(400, "Code must be 2–24 letters, numbers, dashes or underscores");
+    const kind = v.kind === "amt" ? "amt" : "pct";
+    const value = numInRange(v.value, 1, kind === "pct" ? 90 : 100000);
+    if (value === null) return fail(400, kind === "pct" ? "Percent off must be between 1 and 90" : "Amount off must be between $0.01 and $1,000");
+    const tsOk = (x: unknown) => x === null || x === undefined || x === "" || (Number.isFinite(Number(x)) && Number(x) > 0);
+    if (!tsOk(v.startsAt) || !tsOk(v.endsAt)) return fail(400, "Window dates look wrong");
+    const startsAt = v.startsAt ? Math.round(Number(v.startsAt)) : null;
+    const endsAt = v.endsAt ? Math.round(Number(v.endsAt)) : null;
+    if (startsAt !== null && endsAt !== null && endsAt <= startsAt) return fail(400, "The end must be after the start");
+    const maxUses = v.maxUses === null || v.maxUses === undefined || v.maxUses === "" ? null : numInRange(v.maxUses, 1, 1000000);
+    if (v.maxUses !== null && v.maxUses !== undefined && v.maxUses !== "" && maxUses === null) return fail(400, "Max uses must be a positive number or blank");
+    const dup = (await db.select().from(T.webPromos).where(eq(T.webPromos.restaurantId, r.id)))
+      .find((p) => p.code === code && p.id !== Number(v.id ?? 0));
+    if (dup) return fail(400, "You already have a code with that name");
+    const vals = { restaurantId: r.id, code, kind, value: Math.round(value), startsAt, endsAt, maxUses, active: v.active === false ? 0 : 1 };
+    if (v.id) {
+      const existing = (await db.select().from(T.webPromos).where(eq(T.webPromos.id, Number(v.id))).limit(1))[0];
+      if (!existing || existing.restaurantId !== r.id) return fail(404, "Code not found");
+      await db.update(T.webPromos).set(vals).where(eq(T.webPromos.id, Number(v.id)));
+      await audit(r.id, actor, "webpromo.save", "web_promo", Number(v.id), code);
+      return ok({ ok: true, id: v.id });
+    }
+    const [wp] = await db.insert(T.webPromos).values({ ...vals, createdAt: now() }).returning();
+    await audit(r.id, actor, "webpromo.save", "web_promo", wp.id, code);
+    return ok({ ok: true, id: wp.id });
+  }
+  if (action === "deleteWebPromo") {
+    const existing = (await db.select().from(T.webPromos).where(eq(T.webPromos.id, Number(body.id))).limit(1))[0];
+    if (!existing || existing.restaurantId !== r.id) return fail(404, "Code not found");
+    await db.delete(T.webPromos).where(eq(T.webPromos.id, Number(body.id)));
+    await audit(r.id, actor, "webpromo.delete", "web_promo", Number(body.id), existing.code);
     return ok({ ok: true });
   }
   if (action === "toggle86") {
