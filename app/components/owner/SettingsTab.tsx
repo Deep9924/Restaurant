@@ -127,6 +127,17 @@ export function SettingsTab({ state, act, setMsg }: { state: OwnerState; act: Ow
         <h2 className="font-display text-base mb-3">AI assistant</h2>
         <label className="flex gap-2.5 items-center cursor-pointer"><Switch checked={assistantOn} onCheckedChange={setAssistantOn} aria-label="AI assistant for guests" /> Guest assistant (“Ask {r.name}”)</label>
         <p className="text-xs text-stone-400 mt-1">Answers guest questions from your menu only — dishes, prices, today's specials, allergens. It never takes orders or payments, and it is rebuilt from your menu whenever you edit dishes, promotions or settings.</p>
+        {state.assistant && (
+          <p className="text-xs text-stone-400 mt-2">
+            Answer engine: {state.assistant.providers.filter((p) => p.configured).map((p) => p.label).join(" → ") || "Local model (on this server)"}
+            {state.assistant.providers.some((p) => !p.configured) && (
+              <> · Not set up: {state.assistant.providers.filter((p) => !p.configured).map((p) => p.label).join(", ")}</>
+            )}
+            {state.assistant.recent.length > 0 && (
+              <> · Last answer served by: {state.assistant.providers.find((p) => p.id === state.assistant!.recent[0].provider)?.label ?? state.assistant.recent[0].provider}</>
+            )}
+          </p>
+        )}
       </section>
       <section className={`${cardCls} p-5`}>
         <h2 className="font-display text-base mb-3">Ordering perimeter</h2>
