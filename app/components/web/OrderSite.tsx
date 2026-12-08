@@ -15,11 +15,16 @@ import AssistantChat from "@/components/guest/AssistantChat";
 import { DishCard } from "@/components/guest/DishCard";
 import { ItemSheet } from "@/components/guest/ItemSheet";
 import { CartBar } from "@/components/guest/CartBar";
-import { CartSheet } from "@/components/guest/CartSheet";
 import { OrderTypeCard, type WebOrderMode } from "@/components/web/OrderTypeCard";
 import { OrderStatusPanel } from "@/components/web/OrderStatusPanel";
 import { CartPanel } from "@/components/web/CartPanel";
+import { CheckoutFlow } from "@/components/web/CheckoutFlow";
 import type { PickedAddress } from "@/components/shared/AddressAutocomplete";
+import { allocateDiscount, discountFor } from "@/lib/core/promo";
+import { useOverlayOpen } from "@/lib/client/overlay";
+import { cardCls } from "@/components/shared/primitives";
+import { WEEKDAYS, fmtTime, openState } from "@/lib/client/hours";
+import { ChevronDown } from "lucide-react";
 
 /** The restaurant website-ordering experience (scope §20): ONE component
     serves the tenant's own host (/order), the platform-hosted tenant
@@ -45,17 +50,25 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
   const [cart, setCart] = useState<GuestCartLine[]>([]);
   const [detail, setDetail] = useState<MenuItem | null>(null);
   const [editingLine, setEditingLine] = useState<GuestCartLine | null>(null);
-  const [cartOpen, setCartOpen] = useState(false);
+  const [checkout, setCheckout] = useState(false);
   const [name, setName] = useState("");
   const [nameError, setNameError] = useState(false);
+  const [phone, setPhone] = useState("");
+  const [promoInput, setPromoInput] = useState("");
+  const [promoApplied, setPromoApplied] = useState<{ code: string; kind: string; value: number } | null>(null);
+  const [promoError, setPromoError] = useState("");
+  const [promoBusy, setPromoBusy] = useState(false);
   const [activeCat, setActiveCat] = useState<number | null>(null);
 
   const [mode, setMode] = useState<WebOrderMode>("delivery");
   const [address, setAddress] = useState("");
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [pickedAddr, setPickedAddr] = useState<PickedAddress | null>(null);
   const [fee, setFee] = useState<WebFeeQuote | null>(null);
   const feeSeq = useRef(0);
+  const [hoursOpen, setHoursOpen] = useState(false);
 
+  const checkoutStepRef = useRef(1);
   const [placed, setPlaced] = useState<PlacedRef | null>(null);
   const [order, setOrder] = useState<WebOrder | null>(null);
   const [paying, setPaying] = useState(false);
@@ -70,6 +83,13 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
 
   useEffect(() => {
     const savedName = localStorage.getItem(`tt_name_web_${storeKey}`); if (savedName) setName(savedName);
+    const savedPhone = localStorage.getItem(`tt_phone_web_${storeKey}`); if (savedPhone) setPhone(savedPhone);
+    // A returning guest's delivery address is restored and prefilled at
+    // checkout (as the formatted block) — never demanded up front.
+    try {
+      const a = JSON.parse(localStorage.getItem(`tt_addr_web_${storeKey}`) ?? "null") as PickedAddress | null;
+      if (a?.address) { setAddress(a.address); setPickedAddr(a); if (typeof a.lat === "number" && typeof a.lng === "number") setCoords({ lat: a.lat, lng: a.lng }); }
+    } catch { /* ignore */ }
     try { setCart(JSON.parse(localStorage.getItem(`tt_cart_web_${storeKey}`) ?? "[]")); } catch { /* ignore */ }
     try {
       const p = JSON.parse(localStorage.getItem(`tt_web_order_${storeKey}`) ?? "null") as PlacedRef | null;
@@ -77,6 +97,12 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
     } catch { /* ignore */ }
   }, [storeKey]);
   useEffect(() => { localStorage.setItem(`tt_cart_web_${storeKey}`, JSON.stringify(cart)); }, [cart, storeKey]);
+
+  // The stepped checkout is a full-screen flow, not a sheet, but it
+  // owns the screen the same way: register it in the shared overlay
+  // signal so the floating Ask button hides for its whole life and
+  // returns when the guest backs out of checkout.
+  useOverlayOpen(checkout && !placed);
 
   /* ---- Live status for a placed order (also restores after a refresh,
      so a guest who left mid-payment comes back to the same order). ---- */
@@ -110,11 +136,18 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
 
   const cartTotal = useMemo(() => cart.reduce((a, l) => a + l.unitCents * l.qty, 0), [cart]);
   const cartCount = useMemo(() => cart.reduce((a, l) => a + l.qty, 0), [cart]);
+  // Promo discount (scope §27): off the subtotal BEFORE tax; the tax
+  // below is computed on the pro-rata discounted line amounts — the
+  // exact math the server applies authoritatively at submit.
+  const discount = useMemo(() => (promoApplied ? discountFor(cartTotal, promoApplied.kind, promoApplied.value) : 0), [promoApplied, cartTotal]);
   // Exact pre-pay tax, computed with the server's own algorithm and the
   // restaurant's rates; the server re-prices authoritatively at submit.
-  const tax = useMemo(() => view
-    ? calcTax(cart.map((l) => ({ amountCents: l.unitCents * l.qty, isAlcohol: itemById.get(l.itemId)?.isAlcohol === 1 })), view.tax.gstBps, view.tax.pstBps, view.tax.liquorBps)
-    : { gstCents: 0, pstCents: 0, taxCents: 0 }, [cart, view, itemById]);
+  const tax = useMemo(() => {
+    if (!view) return { gstCents: 0, pstCents: 0, taxCents: 0 };
+    const amounts = cart.map((l) => l.unitCents * l.qty);
+    const discounted = discount > 0 ? allocateDiscount(amounts, discount) : amounts;
+    return calcTax(cart.map((l, i) => ({ amountCents: discounted[i], isAlcohol: itemById.get(l.itemId)?.isAlcohol === 1 })), view.tax.gstBps, view.tax.pstBps, view.tax.liquorBps);
+  }, [cart, view, itemById, discount]);
 
   /* ---- Cart operations: identical to the table guest flow. ---- */
   const addLine = (line: GuestCartLine) => {
@@ -161,19 +194,54 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
     return () => clearTimeout(t);
   }, [mode, address, coords, cartTotal, api]);
 
-  const pickAddress = (p: PickedAddress) => { setAddress(p.address); setCoords({ lat: p.lat, lng: p.lng }); };
+  const pickAddress = (p: PickedAddress) => {
+    setAddress(p.address); setCoords({ lat: p.lat, lng: p.lng }); setPickedAddr(p);
+    localStorage.setItem(`tt_addr_web_${storeKey}`, JSON.stringify(p));
+  };
+  const typeAddress = (v: string) => {
+    setAddress(v); setCoords(null);
+    // Typing over a picked address unpicks it (the formatted block gives
+    // way to the field) and the stale saved address goes away.
+    if (pickedAddr && v !== pickedAddr.address) { setPickedAddr(null); localStorage.removeItem(`tt_addr_web_${storeKey}`); }
+  };
   const deliveryFeeCents = mode === "delivery" && fee?.available ? fee.deliveryFeeCents ?? 0 : 0;
   const deliveryBlocked = mode === "delivery" && fee !== null && !fee.available;
-  const grandTotal = cartTotal + tax.taxCents + deliveryFeeCents;
+  const grandTotal = cartTotal - discount + tax.taxCents + deliveryFeeCents;
+
+  /* ---- Promo code: the server validates (plain yes/no — no detail
+     leaks); the applied code re-prices locally as the cart changes and
+     is re-validated authoritatively at submit. ---- */
+  const applyPromo = async () => {
+    const code = promoInput.trim();
+    if (!code || promoBusy) return;
+    setPromoBusy(true); setPromoError("");
+    const { ok, data } = await api.post({ action: "promo", code, subtotalCents: cartTotal });
+    setPromoBusy(false);
+    const d = data as { valid?: boolean; code?: string; kind?: string; value?: number };
+    if (ok && d.valid && d.code) {
+      setPromoApplied({ code: d.code, kind: d.kind ?? "pct", value: d.value ?? 0 });
+      setPromoInput("");
+    } else {
+      setPromoError("That code doesn't look right");
+    }
+  };
+  const removePromo = () => { setPromoApplied(null); setPromoError(""); };
 
   /* ---- Pay-first checkout. The order is created in `awaiting_payment`
      and only reaches the kitchen once the payment succeeds; a declined
      card leaves it parked, and the status panel offers the retry. ---- */
   const adoptPlaced = (o: { id: number; accessKey: string }) => {
     const p = { id: o.id, accessKey: o.accessKey };
+    // Payment ends the checkout: walk the history pointer back past
+    // the per-step entries CheckoutFlow pushed, so the status panel
+    // sits on the menu's entry and browser back from here leaves for
+    // the previous page, not into a dead checkout step.
+    if (!embed && checkoutStepRef.current > 0) {
+      try { window.history.go(-checkoutStepRef.current); } catch { /* history is best-effort */ }
+    }
     setPlaced(p);
     localStorage.setItem(`tt_web_order_${storeKey}`, JSON.stringify(p));
-    setCart([]); setCartOpen(false);
+    setCart([]); setCheckout(false);
     refreshOrder(p);
   };
 
@@ -181,10 +249,12 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
     if (!name.trim()) { setNameError(true); return; }
     setNameError(false);
     localStorage.setItem(`tt_name_web_${storeKey}`, name.trim());
+    if (phone.trim()) localStorage.setItem(`tt_phone_web_${storeKey}`, phone.trim());
     if (!orderKeyRef.current) orderKeyRef.current = `web-${deviceId()}-${Date.now()}`;
     setPaying(true);
     const { ok, status, data } = await api.post({
-      action: "order", mode, address, guestName: name.trim(),
+      action: "order", mode, address, guestName: name.trim(), phone: phone.trim(),
+      ...(promoApplied ? { promoCode: promoApplied.code } : {}),
       ...(coords ? { lat: coords.lat, lng: coords.lng } : {}),
       idempotencyKey: orderKeyRef.current, cardToken,
       items: cart.map((l) => ({ itemId: l.itemId, qty: l.qty, modifierIds: l.modifierIds, instructions: l.instructions, allergenNote: l.allergenNote })),
@@ -239,30 +309,39 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
   };
   const editingItem = editingLine ? itemById.get(editingLine.itemId) ?? null : null;
 
-  const sheetTotals = (
-    <div className="grid gap-1 text-[15px] mb-2.5">
-      <div className="flex justify-between"><span className="text-stone-500">Subtotal</span><span className="tabular-nums">{money(cartTotal)}</span></div>
-      <div className="flex justify-between"><span className="text-stone-500">Tax</span><span className="tabular-nums">{money(tax.taxCents)}</span></div>
-      {mode === "delivery" && (
-        <div className="flex justify-between"><span className="text-stone-500">Delivery{fee?.etaMin ? ` · about ${fee.etaMin} min` : ""}</span><span className="tabular-nums">{deliveryFeeCents === 0 && fee?.available ? "Free" : money(deliveryFeeCents)}</span></div>
-      )}
-      <div className="flex justify-between border-t border-stone-100 pt-1.5 font-semibold"><span>Total</span><span className="tabular-nums">{money(grandTotal)}</span></div>
-    </div>
-  );
-  const sheetSummary = (
-    <div className="rounded-xl bg-[#f3efe9] px-3.5 py-3 mb-2 text-[15px]">
-      {mode === "delivery" ? (
-        <>
-          <div className="font-semibold">Delivery{address ? <> to <span className="font-medium">{address}</span></> : ""}</div>
-          {deliveryBlocked
-            ? <p className="text-sm text-red-700 mt-1">Delivery isn&rsquo;t available to that address — switch to Pickup above, or change the address.</p>
-            : <p className="text-sm text-stone-600 mt-0.5">We arrange the courier once your food is ready.</p>}
-        </>
-      ) : (
-        <>
-          <div className="font-semibold">Pickup</div>
-          <p className="text-sm text-stone-600 mt-0.5">From {r.address} — we&rsquo;ll call your name when it&rsquo;s ready.</p>
-        </>
+  /* One slim status row under the hero replaces the old stacked
+     repetitions: the open/closed state (tappable — it expands the
+     week's hours, today highlighted) and the address, once, small and
+     muted on the right. The site header no longer repeats the address
+     and the hero no longer repeats the name block. */
+  const os = openState(r.hours ?? {}, r.timezone ?? "America/Regina");
+  const heroInfo = (
+    <div className={`${cardCls} shadow-[0_8px_24px_rgba(28,25,23,0.10)] px-4 py-2.5`}>
+      <div className="flex items-center gap-3">
+        {os.hasHours ? (
+          <button type="button" onClick={() => setHoursOpen((v) => !v)} aria-expanded={hoursOpen} aria-label="Opening hours"
+            className="flex items-center gap-2 min-h-11 shrink-0 rounded-lg px-1 -ml-1 transition active:bg-stone-100">
+            <span className={`w-2.5 h-2.5 rounded-full ${os.openNow ? "bg-emerald-500" : "bg-amber-500"}`} />
+            <span className="text-sm font-medium whitespace-nowrap">{os.openNow ? "Ordering open" : "Closed"}{os.detail ? <span className="font-normal text-stone-500"> · {os.detail}</span> : null}</span>
+            <ChevronDown className={`w-4 h-4 text-stone-500 transition-transform duration-200 ${hoursOpen ? "rotate-180" : ""}`} />
+          </button>
+        ) : (
+          <span className="flex items-center gap-2 shrink-0">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+            <span className="text-sm font-medium">Ordering open</span>
+          </span>
+        )}
+        <span className="ml-auto min-w-0 truncate text-xs text-stone-500">{r.address}</span>
+      </div>
+      {os.hasHours && hoursOpen && (
+        <ul className="mt-1 border-t border-stone-100 pt-2 pb-1 grid gap-1">
+          {WEEKDAYS.map((d, i) => (
+            <li key={d} className={`flex items-baseline justify-between text-[13px] ${i === os.todayIdx ? "font-semibold text-stone-900" : "text-stone-500"}`}>
+              <span>{d}{i === os.todayIdx && <span className="ml-1.5 text-[11px] font-semibold uppercase tracking-wide" style={{ color: brand }}>Today</span>}</span>
+              <span className="tabular-nums">{fmtTime(r.hours.open!)} – {fmtTime(r.hours.close!)}</span>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
@@ -284,14 +363,31 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
               )}
             <div className="min-w-0">
               <div className="font-display text-lg leading-tight truncate">{r.name}</div>
-              <div className="text-xs text-stone-500 truncate">{r.address}</div>
             </div>
             <span className="ml-auto shrink-0 text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full px-2.5 py-1">Order online</span>
           </div>
         </header>
       )}
 
-      <MenuHero restaurant={heroRestaurant} tableLabel="Pickup & delivery" sessionOpen msg="" />
+      {checkout && !placed ? (
+        <CheckoutFlow brand={brand} mode={mode} restaurantName={r.name} restaurantAddress={r.address}
+          cart={cart} cartCount={cartCount} itemById={itemById}
+          onQty={setLineQty} onEdit={(line) => setEditingLine(line)} onExit={() => setCheckout(false)}
+          subtotal={cartTotal} discount={discount} taxCents={tax.taxCents}
+          deliveryFeeCents={deliveryFeeCents} fee={fee} deliveryBlocked={deliveryBlocked}
+          grandTotal={grandTotal}
+          promoInput={promoInput} onPromoInput={(v) => { setPromoInput(v); setPromoError(""); }}
+          promoApplied={promoApplied} promoError={promoError} promoBusy={promoBusy}
+          onApplyPromo={() => void applyPromo()} onRemovePromo={removePromo}
+          name={name} onName={setName} nameError={nameError} onNameError={setNameError}
+          phone={phone} onPhone={setPhone}
+          address={address} onTypeAddress={typeAddress} onPickAddress={pickAddress} pickedAddr={pickedAddr}
+          biasLat={r.geo?.lat} biasLng={r.geo?.lng} localityHint={r.address?.split(",")[1]?.trim()}
+          paying={paying} onPay={(token) => void submitOrder(token)}
+          historySync={!embed} onStepChange={(n) => { checkoutStepRef.current = n; }} />
+      ) : (
+      <>
+      <MenuHero restaurant={heroRestaurant} tableLabel="Pickup & delivery" sessionOpen msg="" infoCard={heroInfo} />
 
       {placed ? (
         <div className="max-w-3xl mx-auto w-full">
@@ -313,12 +409,7 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
                 treatment as the guest screen's main controls. */}
             <div className="px-4 mt-4">
               <OrderTypeCard mode={mode} onMode={setMode}
-                address={address}
-                onAddressChange={(v) => { setAddress(v); setCoords(null); }}
-                onPickAddress={pickAddress}
-                geo={r.geo} localityHint={r.address?.split(",")[1]?.trim()}
-                restaurantAddress={r.address}
-                fee={fee} feeCents={deliveryFeeCents} />
+                fee={fee} feeCents={deliveryFeeCents} hasAddress={address.trim().length >= 4} />
             </div>
 
             {view.menu.reduce((a, c) => a + c.items.length, 0) >= MENU_SEARCH_MIN_ITEMS && (
@@ -347,56 +438,37 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
             <aside className="hidden lg:block pr-4" aria-label="Your order">
               <div className="sticky top-6 mt-4">
                 <CartPanel cart={cart} cartTotal={cartTotal} name={name} nameError={nameError} brand={brand}
+                  checkoutMode
                   onName={(v) => { setName(v); if (v.trim()) setNameError(false); }}
                   onQty={setLineQty}
                   onEdit={(line) => setEditingLine(line)}
-                  onSubmit={() => submitOrder("ok")}
-                  summary={sheetSummary}
-                  totals={sheetTotals}
-                  submitLabel={paying ? "Paying…" : `Pay ${money(grandTotal)}`}
-                  submitDisabled={paying || deliveryBlocked || (mode === "delivery" && !fee?.available)}
-                  footerNote={(
-                    <p className="text-xs text-stone-500 mt-2.5 text-center">
-                      Payment is simulated in this phase — your food is only made once it goes through.{" "}
-                      <button type="button" onClick={() => submitOrder("decline")} className="inline-flex items-center min-h-11 px-1 underline underline-offset-2">Simulate a declined card</button>
-                    </p>
-                  )} />
+                  onSubmit={() => setCheckout(true)}
+                  totals={(
+                    <div className="grid gap-1 text-[15px] mb-2.5">
+                      <div className="flex justify-between"><span className="text-stone-500">Subtotal</span><span className="tabular-nums">{money(cartTotal)}</span></div>
+                      <p className="text-xs text-stone-500">Tax, delivery and promo codes are handled at checkout.</p>
+                    </div>
+                  )}
+                  submitLabel="Go to checkout"
+                  submitDisabled={false} />
               </div>
             </aside>
           )}
         </div>
       )}
-
-      {!placed && cart.length > 0 && (
-        embed ? (
-          <CartBar cartCount={cartCount} cartTotal={cartTotal} brand={brand} subLabel="Tax calculated when you review"
-            onReview={() => setCartOpen(true)} />
-        ) : (
-          <div className="lg:hidden">
-            <CartBar cartCount={cartCount} cartTotal={cartTotal} brand={brand} subLabel="Tax calculated when you review"
-              onReview={() => setCartOpen(true)} />
-          </div>
-        )
+      </>
       )}
 
-      {cartOpen && cart.length > 0 && (
-        <CartSheet cart={cart} cartTotal={cartTotal} name={name} nameError={nameError} brand={brand}
-          onName={(v) => { setName(v); if (v.trim()) setNameError(false); }}
-          onQty={setLineQty}
-          onEdit={(line) => { setCartOpen(false); setEditingLine(line); }}
-          onSubmit={() => submitOrder("ok")}
-          onClose={() => setCartOpen(false)}
-          summary={sheetSummary}
-          totals={sheetTotals}
-          submitLabel={paying ? "Paying…" : `Pay ${money(grandTotal)}`}
-          nameHint="— the name we call when your order is ready"
-          submitDisabled={paying || deliveryBlocked || (mode === "delivery" && !fee?.available)}
-          footerNote={(
-            <p className="text-xs text-stone-500 mt-2.5 text-center">
-              Payment is simulated in this phase — your food is only made once it goes through.{" "}
-              <button type="button" onClick={() => submitOrder("decline")} className="inline-flex items-center min-h-11 px-1 underline underline-offset-2">Simulate a declined card</button>
-            </p>
-          )} />
+      {!placed && !checkout && cart.length > 0 && (
+        embed ? (
+          <CartBar cartCount={cartCount} cartTotal={cartTotal} brand={brand} subLabel="Tax calculated at checkout"
+            onReview={() => setCheckout(true)} />
+        ) : (
+          <div className="lg:hidden">
+            <CartBar cartCount={cartCount} cartTotal={cartTotal} brand={brand} subLabel="Tax calculated at checkout"
+              onReview={() => setCheckout(true)} />
+          </div>
+        )
       )}
 
       {(detail || editingItem) && (
@@ -412,6 +484,8 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
       )}
           {view.restaurant.assistantEnabled && (
         <AssistantChat restaurantName={view.restaurant.name} brand={brand} scopeParam={tenantSlug ? `s=${tenantSlug}` : ""}
+          raised={!placed && (checkout || cart.length > 0)} raisedLg={!placed && !checkout && cart.length > 0 && embed}
+          persistKey={`web-${storeKey}`}
           onPick={(id) => { const it = itemById.get(id); if (it) setDetail(it); }} />
       )}
 </main>

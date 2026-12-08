@@ -4,13 +4,18 @@ import * as React from "react";
 import { Drawer as DrawerPrimitive } from "vaul";
 
 import { cn } from "@/lib/utils";
+import { useOverlayOpen } from "@/lib/client/overlay";
 
 // shadcn-style Drawer on vaul: native-feel swipe-to-dismiss for bottom
 // sheets (drag follows the finger, dismisses past a threshold, snaps back
 // otherwise; drag only engages when inner scroll is at the top). This
 // wrapper intentionally renders NO drag-handle pill — the guest sheets
 // open straight into their photo/header, edge to edge.
+// While open, the drawer registers in the shared overlay signal
+// (lib/client/overlay) so floating UI — the guest Ask button — can
+// stay hidden until the last sheet closes.
 function Drawer({ ...props }: React.ComponentProps<typeof DrawerPrimitive.Root>) {
+  useOverlayOpen(props.open === true);
   return <DrawerPrimitive.Root data-slot="drawer" {...props} />;
 }
 
