@@ -3,4 +3,7 @@ app/.next/
 app/data/
 mobile/node_modules/
 mobile/.expo/
+mobile/android/
+mobile/ios/
+mobile/dist/
 .DS_Store
