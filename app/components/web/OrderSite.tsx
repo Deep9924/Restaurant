@@ -409,7 +409,9 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
                 treatment as the guest screen's main controls. */}
             <div className="px-4 mt-4">
               <OrderTypeCard mode={mode} onMode={setMode}
-                fee={fee} feeCents={deliveryFeeCents} hasAddress={address.trim().length >= 4} />
+                address={address} onAddressChange={typeAddress} onPickAddress={pickAddress}
+                geo={r.geo} localityHint={r.address?.split(",")[1]?.trim()} restaurantAddress={r.address}
+                fee={fee} feeCents={deliveryFeeCents} />
             </div>
 
             {view.menu.reduce((a, c) => a + c.items.length, 0) >= MENU_SEARCH_MIN_ITEMS && (
@@ -438,7 +440,6 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
             <aside className="hidden lg:block pr-4" aria-label="Your order">
               <div className="sticky top-6 mt-4">
                 <CartPanel cart={cart} cartTotal={cartTotal} name={name} nameError={nameError} brand={brand}
-                  checkoutMode
                   onName={(v) => { setName(v); if (v.trim()) setNameError(false); }}
                   onQty={setLineQty}
                   onEdit={(line) => setEditingLine(line)}

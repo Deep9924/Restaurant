@@ -28,14 +28,18 @@ export function FloorPlanEditor({ state, act }: { state: OwnerState; act: OwnerA
     return init;
   });
   const [selected, setSelected] = useState<number | null>(null);
+  const [dirty, setDirty] = useState(false);
   const drag = useRef<{ id: number; zone: HTMLElement } | null>(null);
+
+  const snap = (value: number) => Math.round(clampPct(value) / 5) * 5;
 
   const moveTo = (e: React.PointerEvent, id: number) => {
     const d = drag.current;
     if (!d || d.id !== id) return;
     const r = d.zone.getBoundingClientRect();
-    const x = clampPct(((e.clientX - r.left) / r.width) * 100);
-    const y = clampPct(((e.clientY - r.top) / r.height) * 100);
+    const x = snap(((e.clientX - r.left) / r.width) * 100);
+    const y = snap(((e.clientY - r.top) / r.height) * 100);
+    setDirty(true);
     setPos((p) => ({ ...p, [id]: { ...p[id], x, y } }));
   };
 
@@ -46,11 +50,12 @@ export function FloorPlanEditor({ state, act }: { state: OwnerState; act: OwnerA
       inSec.forEach((t, i) => { next[t.id] = { ...next[t.id], ...autoPosition(i, inSec.length) }; });
       return next;
     });
+    setDirty(true);
   };
 
   const save = async () => {
     const d = await act({ action: "saveTableLayout", tables: tables.map((t) => ({ id: t.id, posX: pos[t.id].x, posY: pos[t.id].y, shape: pos[t.id].shape })) });
-    if ((d as { ok?: boolean })?.ok) notifySuccess("Floor plan saved — staff see it now.", "floor-saved");
+    if ((d as { ok?: boolean })?.ok) { setDirty(false); notifySuccess("Floor plan saved — staff see it now.", "floor-saved"); }
   };
 
   const sel = tables.find((t) => t.id === selected) ?? null;
@@ -59,10 +64,11 @@ export function FloorPlanEditor({ state, act }: { state: OwnerState; act: OwnerA
   return (
     <div className={`${cardCls} p-5`}>
       <div className="flex flex-wrap items-center gap-2 mb-1.5">
-        <h2 className="font-display text-base">Floor plan</h2>
-        <button onClick={save} className={`${btnDark} ml-auto min-h-11 px-5`}>Save floor plan</button>
+          <h2 className="font-display text-base">Floor plan</h2>
+          {dirty && <span className="text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-2.5 py-1">Unsaved changes</span>}
+          <button onClick={save} disabled={!dirty} className={`${btnDark} ml-auto min-h-11 px-5`}>Save floor plan</button>
       </div>
-      <p className="text-sm text-stone-500 mb-4">Drag each table to where it sits. Staff see this exact layout on their floor view, with live table status on every table.</p>
+      <p className="text-sm text-stone-500 mb-4">Drag tables into place. Positions snap to a light 5% grid so the plan stays tidy on every screen size. Staff see the saved layout with live status.</p>
 
       {sections.map((sec) => (
         <div key={sec} className="mb-5">
@@ -104,8 +110,8 @@ export function FloorPlanEditor({ state, act }: { state: OwnerState; act: OwnerA
       {sel && (
         <div className="flex flex-wrap items-center gap-2 text-sm animate-rise">
           <span className="font-medium">Table {sel.label} shape:</span>
-          {TABLE_SHAPES.map((s) => (
-            <button key={s} onClick={() => setPos((p) => ({ ...p, [sel.id]: { ...p[sel.id], shape: s } }))}
+              {TABLE_SHAPES.map((s) => (
+            <button key={s} onClick={() => { setDirty(true); setPos((p) => ({ ...p, [sel.id]: { ...p[sel.id], shape: s } })); }}
               aria-pressed={pos[sel.id].shape === s}
               className={`min-h-10 px-3.5 rounded-lg border font-medium transition duration-150 ${pos[sel.id].shape === s ? "bg-stone-900 text-white border-stone-900" : "bg-white border-stone-300 active:bg-stone-100"}`}>
               {shapeLabel[s]}

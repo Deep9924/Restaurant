@@ -1,10 +1,11 @@
 "use client";
 import { Check } from "lucide-react";
+import type { ReactNode } from "react";
 import { cardCls } from "@/components/shared/primitives";
 import type { GuestState } from "@/lib/client/types";
 
-export function MenuHero({ restaurant: r, tableLabel, sessionOpen, msg }: {
-  restaurant: GuestState["restaurant"]; tableLabel: string; sessionOpen: boolean; msg: string;
+export function MenuHero({ restaurant: r, tableLabel, sessionOpen, msg, infoCard }: {
+  restaurant: GuestState["restaurant"]; tableLabel: string; sessionOpen: boolean; msg: string; infoCard?: ReactNode;
 }) {
   const brand = r.primaryColor;
   return (
@@ -21,7 +22,7 @@ export function MenuHero({ restaurant: r, tableLabel, sessionOpen, msg }: {
       </header>
 
       <div className="px-4 -mt-5 relative z-10">
-        <div className={`${cardCls} shadow-[0_8px_24px_rgba(28,25,23,0.10)] px-4 py-3.5 flex items-center gap-3`}>
+        {infoCard ?? <div className={`${cardCls} shadow-[0_8px_24px_rgba(28,25,23,0.10)] px-4 py-3.5 flex items-center gap-3`}>
           <div className="min-w-0">
             <div className="font-display text-base leading-tight">{tableLabel}</div>
             <div className="text-xs text-stone-500 truncate">{r.address}</div>
@@ -30,7 +31,7 @@ export function MenuHero({ restaurant: r, tableLabel, sessionOpen, msg }: {
             <span className={`w-2.5 h-2.5 rounded-full ${sessionOpen ? "bg-emerald-500" : "bg-amber-500"}`} />
             <span className="text-sm font-medium">{sessionOpen ? "Ordering open" : "Menu only"}</span>
           </div>
-        </div>
+        </div>}
         {!sessionOpen && <p className="mt-3 text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-3.5 py-2.5">You can browse the menu. Ask staff to start your table when you are ready to order.</p>}
         {msg && <p className="mt-3 text-sm bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl px-3.5 py-2.5 flex items-start gap-2 animate-rise"><Check className="w-4 h-4 mt-0.5" /><span>{msg}</span></p>}
       </div>

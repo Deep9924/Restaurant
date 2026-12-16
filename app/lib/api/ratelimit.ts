@@ -36,6 +36,10 @@ export function tooManyHits(key: string, max: number, windowMs: number): boolean
   return arr.length > max;
 }
 
+export function clearHits(key: string): void {
+  hitBuckets.delete(key);
+}
+
 // Best-effort client identity. The app is reached directly over the tailnet
 // (no reverse proxy in front), so this is a grouping hint for the limiter,
 // not a trusted identity.

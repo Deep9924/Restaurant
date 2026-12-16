@@ -84,7 +84,9 @@ export async function ensureSeeded() {
   const rows = await db.select().from(schema.restaurants).limit(1);
   if (rows.length === 0) {
     const { seed } = await import("./seed");
-    await seed(db);
+    // The legacy entry point is retained for older scripts while the active
+    // app uses lib/db/client.ts and its expanded schema.
+    await seed(db as never);
   }
 }
 export * as tables from "./schema";

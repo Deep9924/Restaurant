@@ -17,10 +17,11 @@ interface PhotonFeature {
 // queries are debounced, only sent after 4+ characters, and cached for the
 // session. If Photon is unreachable the field simply stays free-text and
 // the order still submits (the server geocodes/falls back on its own).
-export function AddressAutocomplete({ value, onChange, onPick, biasLat, biasLng, placeholder, localityHint }: {
+export function AddressAutocomplete({ value, onChange, onPick, picked: _picked, biasLat, biasLng, placeholder, localityHint }: {
   value: string;
   onChange: (v: string) => void;
   onPick: (p: PickedAddress) => void;
+  picked?: PickedAddress | null;
   biasLat?: number; biasLng?: number;
   placeholder?: string;
   /** Restaurant's city — appended once as a retry when a partial address
