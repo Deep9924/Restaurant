@@ -20,7 +20,7 @@ export async function seed(db: DB) {
   }).returning();
 
   const staffData = [
-    { name: "Olivia Owner", role: "owner", pin: "1001", email: "owner@emberandoak.ca", pw: "ember2026" },
+    { name: "Olivia Owner", role: "owner", pin: "1001", email: "deep.patel23@outlook.com", pw: "ember2026" },
     { name: "Manny Manager", role: "manager", pin: "2002", email: null, pw: null },
     { name: "Sam Server", role: "server", pin: "3003", email: null, pw: null },
     { name: "Kira Kitchen", role: "kitchen", pin: "4004", email: null, pw: null },
