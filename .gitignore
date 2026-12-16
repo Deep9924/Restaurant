@@ -1,0 +1,6 @@
+app/node_modules/
+app/.next/
+app/data/
+mobile/node_modules/
+mobile/.expo/
+.DS_Store

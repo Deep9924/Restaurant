@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "TableTap",
+    "slug": "tabletap",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "scheme": "tabletap",
+    "android": {
+      "package": "com.tabletap.app"
+    },
+    "ios": {
+      "bundleIdentifier": "com.tabletap.app"
+    },
+    "plugins": [
+      "expo-asset"
+    ]
+  }
+}
