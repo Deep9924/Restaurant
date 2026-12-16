@@ -18,16 +18,20 @@ export default function App() {
 
   const signIn = async () => {
     setBusy(true); setError("");
-    if (adminMode) {
-      const result = await mobileApi.adminSignIn(email.trim(), password);
+    try {
+      if (adminMode) {
+        const result = await mobileApi.adminSignIn(email.trim(), password);
+        if (!result.ok || !result.data.admin) { setError(result.data.error ?? "Admin email or password not recognised"); return; }
+        setUser({ email: result.data.admin.email, role: "admin" });
+      } else {
+        const result = await mobileApi.signIn(email.trim(), password);
+        if (!result.ok || !result.data.staff) { setError(result.data.error ?? "Email or password not recognised"); return; }
+        setUser(result.data.staff);
+      }
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not connect to the TableTap server.");
+    } finally {
       setBusy(false);
-      if (!result.ok || !result.data.admin) { setError(result.data.error ?? "Admin email or password not recognised"); return; }
-      setUser({ email: result.data.admin.email, role: "admin" });
-    } else {
-      const result = await mobileApi.signIn(email.trim(), password);
-      setBusy(false);
-      if (!result.ok || !result.data.staff) { setError(result.data.error ?? "Email or password not recognised"); return; }
-      setUser(result.data.staff);
     }
   };
 

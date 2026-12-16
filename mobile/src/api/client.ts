@@ -5,10 +5,21 @@ export interface ApiResult<T> { ok: boolean; status: number; data: T }
 const baseUrl = () => (process.env.EXPO_PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "");
 
 async function call<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> {
-  const response = await fetch(`${baseUrl()}${path}`, {
-    ...init,
-    headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
-  });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl()}${path}`, {
+      ...init,
+      signal: controller.signal,
+      headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") throw new Error("The server took too long to respond. Check your internet connection.");
+    throw new Error("Could not connect to the TableTap server. Check your internet connection.");
+  } finally {
+    clearTimeout(timeout);
+  }
   const data = (await response.json().catch(() => ({}))) as T;
   return { ok: response.ok, status: response.status, data };
 }
