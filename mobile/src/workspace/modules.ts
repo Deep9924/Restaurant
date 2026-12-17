@@ -1,6 +1,6 @@
 import type { MobileRole } from "../api/client";
 
-export type ModuleId = "overview" | "floor" | "orders" | "calls" | "kitchen" | "pos" | "menu" | "team" | "reports" | "settings";
+export type ModuleId = "overview" | "floor" | "orders" | "calls" | "kitchen" | "pos" | "menu" | "team" | "reports" | "settings" | "time";
 
 export interface WorkspaceModule { id: ModuleId; label: string; shortLabel: string; roles: MobileRole[]; icon: string }
 
@@ -13,6 +13,7 @@ export const modules: WorkspaceModule[] = [
   { id: "pos", label: "POS", shortLabel: "POS", roles: ["pos", "owner", "manager"], icon: "$" },
   { id: "menu", label: "Menu", shortLabel: "Menu", roles: ["owner", "manager", "admin"], icon: "☷" },
   { id: "team", label: "Team", shortLabel: "Team", roles: ["owner", "manager", "admin"], icon: "♙" },
+  { id: "time", label: "Time clock", shortLabel: "Time", roles: ["owner", "manager", "server", "kitchen", "pos"], icon: "◷" },
   { id: "reports", label: "Reports", shortLabel: "Reports", roles: ["owner", "manager", "admin"], icon: "↗" },
   { id: "settings", label: "Settings", shortLabel: "More", roles: ["owner", "manager", "admin"], icon: "⚙" },
 ];

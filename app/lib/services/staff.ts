@@ -20,6 +20,8 @@ export async function getStaffView(staff: StaffSafe, stationFilter: string | nul
   // a staff login sees exactly their own restaurant's floor (scope §20).
   const r = await restaurantById(staff.restaurantId);
   const db = getDb();
+  const currentTimeEntry = (await db.select().from(T.timeEntries).where(and(eq(T.timeEntries.restaurantId, r.id), eq(T.timeEntries.staffId, staff.id), isNull(T.timeEntries.clockOutAt))).orderBy(desc(T.timeEntries.id)).limit(1))[0] ?? null;
+  const upcomingShifts = await db.select().from(T.shifts).where(and(eq(T.shifts.restaurantId, r.id), eq(T.shifts.staffId, staff.id), eq(T.shifts.status, "scheduled"))).orderBy(T.shifts.startsAt).limit(10);
   const tables = await db.select().from(T.diningTables).where(eq(T.diningTables.restaurantId, r.id)).orderBy(T.diningTables.id);
   const floor = [];
   const seenGroups = new Set<number>();
@@ -113,6 +115,7 @@ export async function getStaffView(staff: StaffSafe, stationFilter: string | nul
   }
   return {
     staff: { id: staff.id, name: staff.name, role: staff.role },
+    currentTimeEntry, upcomingShifts,
     testingMode: r.testingMode === 1,
     restaurant: { name: r.name, primaryColor: r.primaryColor, accentColor: r.accentColor },
     floor, pendingOrders, calls: callsRaw, kds, stations, pendingCash, awaitingPayment,
@@ -167,6 +170,27 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
     await db.update(T.screens).set({ moduleOrderJson: JSON.stringify(ids) }).where(and(eq(T.screens.id, device.screenId), eq(T.screens.restaurantId, r.id)));
     await audit(r.id, actor, "screen.layout_save", "screen", device.screenId, ids.join(","));
     return ok({ ok: true, moduleOrder: ids });
+  }
+
+  if (action === "clockIn") {
+    const existing = (await db.select().from(T.timeEntries).where(and(eq(T.timeEntries.restaurantId, r.id), eq(T.timeEntries.staffId, staff.id), isNull(T.timeEntries.clockOutAt))).limit(1))[0];
+    if (existing) return ok({ timeEntry: existing, alreadyClockedIn: true });
+    const shiftId = body.shiftId ? Number(body.shiftId) : null;
+    if (shiftId) {
+      const shift = (await db.select().from(T.shifts).where(and(eq(T.shifts.id, shiftId), eq(T.shifts.restaurantId, r.id), eq(T.shifts.staffId, staff.id))).limit(1))[0];
+      if (!shift || shift.status !== "scheduled") return fail(400, "That shift is not available");
+    }
+    const [entry] = await db.insert(T.timeEntries).values({ restaurantId: r.id, staffId: staff.id, shiftId, clockInAt: now(), note: String(body.note ?? "") }).returning();
+    await audit(r.id, actor, "time.clock_in", "time_entry", entry.id, shiftId ? `shift ${shiftId}` : "unscheduled");
+    return ok({ timeEntry: entry });
+  }
+  if (action === "clockOut") {
+    const entry = (await db.select().from(T.timeEntries).where(and(eq(T.timeEntries.restaurantId, r.id), eq(T.timeEntries.staffId, staff.id), isNull(T.timeEntries.clockOutAt))).orderBy(desc(T.timeEntries.id)).limit(1))[0];
+    if (!entry) return ok({ ok: true, alreadyClockedOut: true });
+    const clockOutAt = now();
+    await db.update(T.timeEntries).set({ clockOutAt }).where(eq(T.timeEntries.id, entry.id));
+    await audit(r.id, actor, "time.clock_out", "time_entry", entry.id, `${clockOutAt - entry.clockInAt}ms`);
+    return ok({ ok: true, timeEntry: { ...entry, clockOutAt } });
   }
 
   if (action === "openSession") {

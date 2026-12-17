@@ -29,6 +29,7 @@ The lock is intentionally an authorization boundary, not a cosmetic toggle. The 
 - **P0 course firing / send-and-stay:** server-side course metadata, safe migration/backfill, automatic course-one firing, idempotent course firing, KDS filtering, and bump/serve guards are implemented; mobile API consumers can invoke the action, while richer course composition UI remains open.
 - **P0 staff permissions:** server role matrix now also restricts POS payments by role and blocks force-serving unfired courses; finer-grained mobile permission visibility and manager re-auth flows remain pending.
 - **P1 inventory / 86 tracking:** stock counts, low-stock thresholds, alerts, mobile owner controls, idempotent stock deduction on kitchen bump, restock-order creation, and receiving workflows are implemented.
+- **P1 scheduling / clock-in:** server-side shifts, tenant-safe manager shift creation, audited idempotent clock-in/out, staff upcoming shifts, and React Native Time and Team views are implemented.
 
 ## Product improvements worth adding
 

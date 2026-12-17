@@ -58,6 +58,8 @@ export async function getOwnerView(staff: StaffSafe) {
   const scr = await db.select().from(T.screens).where(eq(T.screens.restaurantId, r.id)).orderBy(T.screens.id);
   const purchaseOrders = await db.select().from(T.purchaseOrders).where(eq(T.purchaseOrders.restaurantId, r.id)).orderBy(T.purchaseOrders.id);
   const purchaseOrderItems = (await Promise.all(purchaseOrders.map((po) => db.select().from(T.purchaseOrderItems).where(eq(T.purchaseOrderItems.purchaseOrderId, po.id))))).flat();
+  const shifts = await db.select().from(T.shifts).where(eq(T.shifts.restaurantId, r.id)).orderBy(T.shifts.startsAt);
+  const timeEntries = await db.select().from(T.timeEntries).where(eq(T.timeEntries.restaurantId, r.id)).orderBy(T.timeEntries.clockInAt);
   const stations = await db.select().from(T.stations).where(eq(T.stations.restaurantId, r.id)).orderBy(T.stations.sortOrder);
   // Daily report: "today" is the restaurant's day, in its own timezone —
   // not the server's.
@@ -99,7 +101,7 @@ export async function getOwnerView(staff: StaffSafe) {
   return {
     inventory: { lowStockCount: inventoryItems.length, outOfStockCount: inventoryItems.filter((item) => item.outOfStock).length, items: inventoryItems },
     restaurant: { ...r, tipPresets: J(r.tipPresets, [10, 15, 18, 20]), delivery: deliverySettingsFor(r), split: J(r.splitJson, { allowed: true }), hours: J<{ open?: string; close?: string }>(r.hoursJson, {}) },
-    menu, tables, staff: staffRows, screens: scr, purchaseOrders: purchaseOrders.map((po) => ({ ...po, items: purchaseOrderItems.filter((item) => item.purchaseOrderId === po.id) })), stations, menuPromotions: menuPromos, webPromos,
+    menu, tables, staff: staffRows, screens: scr, purchaseOrders: purchaseOrders.map((po) => ({ ...po, items: purchaseOrderItems.filter((item) => item.purchaseOrderId === po.id) })), shifts: shifts.map((shift) => ({ ...shift, staffName: staffRows.find((member) => member.id === shift.staffId)?.name ?? "Staff" })), timeEntries: timeEntries.map((entry) => ({ ...entry, staffName: staffRows.find((member) => member.id === entry.staffId)?.name ?? "Staff" })), stations, menuPromotions: menuPromos, webPromos,
     report: { ordersToday: todaysOrders.length, salesCents, tipsCents, paymentsToday: todaysPays.length, byKind, rewardsIssued, delivery: deliveryReport },
     setup: setupDerived, audit: auditRows.slice(-20).reverse(),
     // Platform presence (scope §20): subdomain, custom domain, embed.
@@ -362,6 +364,17 @@ async function ownerActionInner(staff: StaffSafe, body: Record<string, unknown>)
     await db.delete(T.webPromos).where(eq(T.webPromos.id, Number(body.id)));
     await audit(r.id, actor, "webpromo.delete", "web_promo", Number(body.id), existing.code);
     return ok({ ok: true });
+  }
+  if (action === "createShift") {
+    const staffId = Number(body.staffId);
+    const startsAt = Number(body.startsAt);
+    const endsAt = Number(body.endsAt);
+    const target = (await db.select().from(T.staffUsers).where(eq(T.staffUsers.id, staffId)).limit(1))[0];
+    if (!target || target.restaurantId !== r.id || target.active !== 1) return fail(404, "Staff member not found");
+    if (!Number.isFinite(startsAt) || !Number.isFinite(endsAt) || endsAt <= startsAt || endsAt - startsAt > 24 * 60 * 60 * 1000) return fail(400, "Shift times are invalid");
+    const [shift] = await db.insert(T.shifts).values({ restaurantId: r.id, staffId, startsAt, endsAt, notes: String(body.notes ?? ""), status: "scheduled", createdBy: staff.id, createdAt: now() }).returning();
+    await audit(r.id, actor, "schedule.shift_create", "shift", shift.id, `${target.name}: ${startsAt}-${endsAt}`);
+    return ok({ shift });
   }
   if (action === "createPurchaseOrder") {
     const rawItems = Array.isArray(body.items) ? body.items as { itemId?: unknown; qty?: unknown }[] : [];
