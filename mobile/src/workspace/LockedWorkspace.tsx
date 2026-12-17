@@ -47,7 +47,7 @@ export function LockedWorkspace({ role, userLabel, onSignOut }: Props) {
   useEffect(() => { setOrdered(baseModules); setActive(baseModules[0]?.id ?? "overview"); AsyncStorage.getItem(layoutKey(role)).then((raw) => { if (!raw) return; try { const ids = JSON.parse(raw) as ModuleId[]; const byId = new Map(baseModules.map((module) => [module.id, module])); const saved = ids.map((id) => byId.get(id)).filter((module): module is WorkspaceModule => Boolean(module)); setOrdered([...saved, ...baseModules.filter((module) => !ids.includes(module.id))]); } catch { /* use defaults */ } }); }, [baseModules, role]);
   useEffect(() => { if (!locked) { load(); const timer = setInterval(load, role === "admin" ? 30000 : 10000); return () => clearInterval(timer); } }, [load, locked, role]);
 
-  const saveOrder = (next: WorkspaceModule[]) => { setOrdered(next); void AsyncStorage.setItem(layoutKey(role), JSON.stringify(next.map((module) => module.id))); };
+  const saveOrder = (next: WorkspaceModule[]) => { const ids = next.map((module) => module.id); setOrdered(next); void AsyncStorage.setItem(layoutKey(role), JSON.stringify(ids)); void mobileApi.saveLayout(ids); };
   const move = (index: number, delta: number) => { const target = index + delta; if (target < 0 || target >= ordered.length) return; const next = [...ordered]; [next[index], next[target]] = [next[target], next[index]]; saveOrder(next); };
 
   const unlock = async () => {
@@ -68,6 +68,7 @@ export function LockedWorkspace({ role, userLabel, onSignOut }: Props) {
     try {
       const result = await mobileApi.pair(pairCode, deviceName.trim() || undefined);
       if (!result.ok || !result.data.screen) { setError(String(result.data.error ?? "Pairing failed. Ask the owner for a new code.")); return; }
+      if (result.data.screen.moduleOrder?.length) { await AsyncStorage.setItem(layoutKey(role), JSON.stringify(result.data.screen.moduleOrder)); }
       setPairCode(""); setError(`Paired as ${result.data.screen.role}: ${result.data.screen.name}`);
     } finally { setPairing(false); }
   };

@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS payment_shares (id INTEGER PRIMARY KEY AUTOINCREMENT,
 CREATE TABLE IF NOT EXISTS retention_guests (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, first_name TEXT NOT NULL, phone TEXT, email TEXT, birthday_month INTEGER, birthday_day INTEGER, consent_at INTEGER, points_balance INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS rewards (id INTEGER PRIMARY KEY AUTOINCREMENT, guest_id INTEGER NOT NULL, code_hash TEXT NOT NULL, offer_text TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'issued', issued_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, redeemed_session_id INTEGER);
 CREATE TABLE IF NOT EXISTS point_ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, guest_id INTEGER NOT NULL, delta INTEGER NOT NULL, reason TEXT NOT NULL, created_at INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS screens (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL, code TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at INTEGER NOT NULL, last_seen_at INTEGER);
+CREATE TABLE IF NOT EXISTS screens (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL, code TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at INTEGER NOT NULL, last_seen_at INTEGER, module_order_json TEXT NOT NULL DEFAULT '[]');
 CREATE TABLE IF NOT EXISTS paired_devices (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, screen_id INTEGER, token_hash TEXT NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL, created_at INTEGER NOT NULL, last_seen_at INTEGER, revoked_at INTEGER);
 CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, entity TEXT NOT NULL, entity_id INTEGER, detail TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS promotions (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, plan_days INTEGER NOT NULL, amount_cents INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'active', starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, payment_id INTEGER, created_at INTEGER NOT NULL);
@@ -85,6 +85,8 @@ function init() {
   const orderItemCols = cols("order_items");
   if (!orderItemCols.includes("course")) raw.exec("ALTER TABLE order_items ADD COLUMN course INTEGER NOT NULL DEFAULT 1");
   if (!orderItemCols.includes("fired_at")) raw.exec("ALTER TABLE order_items ADD COLUMN fired_at INTEGER");
+  const screenCols = cols("screens");
+  if (!screenCols.includes("module_order_json")) raw.exec("ALTER TABLE screens ADD COLUMN module_order_json TEXT NOT NULL DEFAULT '[]'");
   // Orders already in the kitchen predate course firing; preserve their current behavior.
   raw.exec("UPDATE order_items SET fired_at = (COALESCE((SELECT approved_at FROM orders WHERE orders.id = order_items.order_id), (SELECT created_at FROM orders WHERE orders.id = order_items.order_id))) WHERE fired_at IS NULL AND order_id IN (SELECT id FROM orders WHERE status IN ('in_kitchen','served','completed'))");
   // (CREATE TABLE IF NOT EXISTS never alters an existing table).

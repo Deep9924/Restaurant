@@ -49,7 +49,7 @@ async function storeToken<T extends { token?: string; deviceToken?: string }>(re
 }
 
 export const mobileApi = {
-  pair: async (code: string, name?: string) => storeToken(await post<{ screen?: { name: string; role: MobileRole }; deviceToken?: string; error?: string }>("/api/pair", { code, name }), STAFF_TOKEN_KEY),
+  pair: async (code: string, name?: string) => storeToken(await post<{ screen?: { name: string; role: MobileRole; moduleOrder?: string[] }; deviceToken?: string; error?: string }>("/api/pair", { code, name }), STAFF_TOKEN_KEY),
   clearPairedDevice: () => AsyncStorage.removeItem(DEVICE_TOKEN_KEY),
   signIn: async (email: string, password: string) => storeToken(await post<StaffAuthResponse>("/api/auth", { email, password }), STAFF_TOKEN_KEY),
   signOut: async () => {
@@ -70,4 +70,5 @@ export const mobileApi = {
   admin: () => call<Record<string, unknown>>("/api/admin", undefined, ADMIN_TOKEN_KEY),
   ownerAction: (body: Record<string, unknown>) => post<Record<string, unknown>>("/api/owner", body),
   staffAction: (body: Record<string, unknown>) => post<Record<string, unknown>>("/api/staff", body),
+  saveLayout: (moduleOrder: string[]) => post<Record<string, unknown>>("/api/staff", { action: "saveLayout", moduleOrder }),
 };

@@ -12,6 +12,7 @@ import { menuFull } from "@/lib/services/menu";
 import { insertOrder } from "@/lib/services/orders";
 import { sessionBill, simpleLabel, groupMembers } from "@/lib/services/sessions";
 import { audit } from "@/lib/services/audit";
+import { currentPairedDevice } from "@/lib/services/devices";
 import type { StaffSafe } from "@/lib/services/auth";
 
 export async function getStaffView(staff: StaffSafe, stationFilter: string | null) {
@@ -151,6 +152,17 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
   }
   if (MANAGER_ACTIONS.has(action) && !needManager()) {
     return fail(403, "Manager or owner only");
+  }
+
+  if (action === "saveLayout") {
+    const device = await currentPairedDevice(req.headers);
+    if (!device || !device.screenId || device.restaurantId !== r.id) return fail(403, "This workstation is not paired");
+    if (!Array.isArray(body.moduleOrder)) return fail(400, "Module order must be an array");
+    const ids = [...new Set(body.moduleOrder.filter((value): value is string => typeof value === "string"))].slice(0, 20);
+    if (ids.some((id) => !/^[a-z][a-z0-9-]*$/.test(id))) return fail(400, "Invalid module order");
+    await db.update(T.screens).set({ moduleOrderJson: JSON.stringify(ids) }).where(and(eq(T.screens.id, device.screenId), eq(T.screens.restaurantId, r.id)));
+    await audit(r.id, actor, "screen.layout_save", "screen", device.screenId, ids.join(","));
+    return ok({ ok: true, moduleOrder: ids });
   }
 
   if (action === "openSession") {

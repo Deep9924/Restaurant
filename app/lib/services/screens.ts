@@ -6,6 +6,7 @@ import { clientKey, isLocked, recordFailure, clearFailures } from "@/lib/api/rat
 import { ok, fail, type SvcResult } from "@/lib/api/respond";
 import { resolveTenant } from "@/lib/services/tenancy";
 import { issueDeviceCredential } from "@/lib/services/devices";
+import { J } from "@/lib/core/json";
 
 // Screen pairing: owner adds a screen in Settings → Screens, which issues a
 // 6-digit code. On the new device, open /pair, enter the code, and the screen
@@ -41,5 +42,5 @@ export async function redeemPairingCode(req: { headers: Headers }, body: Record<
   clearFailures(key);
   await db.update(T.screens).set({ status: "paired", lastSeenAt: now() }).where(eq(T.screens.id, sc.id));
   const deviceToken = await issueDeviceCredential({ restaurantId: sc.restaurantId, screenId: sc.id, name: sc.name, role: sc.role });
-  return ok({ screen: { id: sc.id, name: sc.name, role: sc.role }, deviceToken });
+  return ok({ screen: { id: sc.id, name: sc.name, role: sc.role, moduleOrder: J<string[]>(sc.moduleOrderJson, []) }, deviceToken });
 }

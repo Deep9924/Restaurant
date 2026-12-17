@@ -327,6 +327,7 @@ export const screens = sqliteTable("screens", {
   status: text("status").notNull().default("pending"), // pending | paired
   createdAt: integer("created_at").notNull(),
   lastSeenAt: integer("last_seen_at"),
+  moduleOrderJson: text("module_order_json").notNull().default("[]"),
 });
 
 // Paired-device credentials (scope §21): pairing a screen issues the device
