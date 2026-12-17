@@ -157,7 +157,7 @@ export async function insertOrder(args: {
       orderId: order.id, menuItemId: p.item.id, nameSnapshot: p.item.name,
       priceSnapshotCents: p.unitCents, qty: p.qty, modifiersJson: JSON.stringify(p.mods),
       instructions: p.instructions, allergenNote: p.allergenNote, stationId: p.item.stationId,
-      isAlcohol: p.item.isAlcohol, status: "queued",
+      isAlcohol: p.item.isAlcohol, status: "queued", course: 1, firedAt: order.status === "in_kitchen" ? (order.approvedAt ?? now()) : null,
     });
   }
   return order;

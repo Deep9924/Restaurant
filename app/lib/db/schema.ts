@@ -244,6 +244,8 @@ export const orderItems = sqliteTable("order_items", {
   stationId: integer("station_id").notNull(),
   isAlcohol: integer("is_alcohol").notNull().default(0),
   status: text("status").notNull().default("queued"), // queued | done | served
+  course: integer("course").notNull().default(1),
+  firedAt: integer("fired_at"),
   movedFlag: text("moved_flag"),
 });
 

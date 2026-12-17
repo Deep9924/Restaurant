@@ -26,7 +26,7 @@ The lock is intentionally an authorization boundary, not a cosmetic toggle. The 
 
 - **P0 workstation profiles:** pairing, native device identity, role scope, revocation, audit events, and locked mobile layouts are implemented; server-persisted module ordering remains open.
 - **P0 offline operations:** safe reversible action queue with retry and conflict states is implemented; payments are intentionally excluded.
-- **P0 course firing / send-and-stay:** pending.
+- **P0 course firing / send-and-stay:** server-side course metadata, safe migration/backfill, automatic course-one firing, idempotent course firing, KDS filtering, and bump/serve guards are implemented; mobile API consumers can invoke the action, while richer course composition UI remains open.
 - **P0 staff permissions:** server role matrix is implemented; finer-grained mobile permission visibility and manager re-auth flows remain pending.
 - **P1 inventory / 86 tracking:** backend support, stock counts, low-stock thresholds, alerts, and mobile owner controls are implemented; automated stock deduction and purchase-order workflows remain pending.
 

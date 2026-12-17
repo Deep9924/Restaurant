@@ -5,7 +5,7 @@ import { now } from "@/lib/core/time";
 import { calcTax } from "@/lib/core/tax";
 import { activePromotions, bestPromoFor } from "@/lib/services/promos";
 
-export interface CartLine { itemId: number; qty: number; modifierIds: number[]; instructions?: string; allergenNote?: string }
+export interface CartLine { itemId: number; qty: number; modifierIds: number[]; instructions?: string; allergenNote?: string; course?: number }
 // Prices a cart entirely from the database. Every modifier must belong to a
 // group of the item it is attached to (a crafted cart cannot borrow another
 // item's cheaper modifiers), duplicate picks are counted once, per-group
@@ -21,7 +21,7 @@ export async function priceCart(restaurantId: number, lines: CartLine[], enforce
   // after, undiscounted.
   const rRow = (await db.select().from(T.restaurants).where(eq(T.restaurants.id, restaurantId)).limit(1))[0];
   const promos = rRow ? await activePromotions(rRow) : [];
-  const priced: { item: typeof T.menuItems.$inferSelect; qty: number; unitCents: number; mods: { name: string; priceDeltaCents: number }[]; instructions: string; allergenNote: string }[] = [];
+  const priced: { item: typeof T.menuItems.$inferSelect; qty: number; unitCents: number; mods: { name: string; priceDeltaCents: number }[]; instructions: string; allergenNote: string; course: number }[] = [];
   for (const line of lines) {
     const item = (await db.select().from(T.menuItems).where(eq(T.menuItems.id, line.itemId)).limit(1))[0];
     if (!item || item.active !== 1) throw new Error("An item is no longer available");
@@ -29,6 +29,7 @@ export async function priceCart(restaurantId: number, lines: CartLine[], enforce
     // never contain another restaurant's items, even by guessing ids.
     if (item.restaurantId !== restaurantId) throw new Error("An item is no longer available");
     if (item.is86ed === 1) throw new Error(`${item.name} just sold out — remove it and resubmit`);
+    const course = Number.isInteger(line.course) && Number(line.course) >= 1 && Number(line.course) <= 10 ? Number(line.course) : 1;
     const best = bestPromoFor(promos, item);
     let unit = best ? best.priceCents : item.priceCents; const mods: { name: string; priceDeltaCents: number }[] = [];
     const wanted = [...new Set((line.modifierIds ?? []).map(Number).filter((n) => Number.isFinite(n)))];
@@ -54,7 +55,7 @@ export async function priceCart(restaurantId: number, lines: CartLine[], enforce
         if (enforceRequired && picks < minRequired) throw new Error(`"${g.name}" is required for ${item.name}`);
       }
     }
-    priced.push({ item, qty: Math.max(1, Math.min(20, line.qty || 1)), unitCents: unit, mods, instructions: line.instructions ?? "", allergenNote: line.allergenNote ?? "" });
+    priced.push({ item, qty: Math.max(1, Math.min(20, line.qty || 1)), unitCents: unit, mods, instructions: line.instructions ?? "", allergenNote: line.allergenNote ?? "", course: Number.isInteger(line.course) && Number(line.course) >= 1 && Number(line.course) <= 10 ? Number(line.course) : 1 });
   }
   return priced;
 }
@@ -105,7 +106,7 @@ export async function insertOrder(args: {
       orderId: order.id, menuItemId: p.item.id, nameSnapshot: p.item.name,
       priceSnapshotCents: p.unitCents, qty: p.qty, modifiersJson: JSON.stringify(p.mods),
       instructions: p.instructions, allergenNote: p.allergenNote, stationId: p.item.stationId,
-      isAlcohol: p.item.isAlcohol, status: "queued",
+      isAlcohol: p.item.isAlcohol, status: "queued", course: p.course, firedAt: order.status === "in_kitchen" ? (order.approvedAt ?? now()) : null,
     });
   }
   return order;

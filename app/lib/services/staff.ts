@@ -1,4 +1,4 @@
-import { eq, and, inArray, desc } from "drizzle-orm";
+import { eq, and, inArray, desc, isNull, isNotNull } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import * as T from "@/lib/db/schema";
 import { J } from "@/lib/core/json";
@@ -86,6 +86,7 @@ export async function getStaffView(staff: StaffSafe, stationFilter: string | nul
   const kds = [];
   for (const o of activeOrders) {
     let items = await db.select().from(T.orderItems).where(eq(T.orderItems.orderId, o.id));
+    items = items.filter((i) => i.firedAt !== null);
     if (stationFilter) items = items.filter((i) => String(i.stationId) === stationFilter);
     if (!items.length) continue;
     kds.push({ orderId: o.id, kind: o.kind, tableLabel: o.tableLabel, guestName: o.guestName, status: o.status, createdAt: o.createdAt, approvedAt: o.approvedAt, courier: courierOf(o), items: items.map((i) => ({ ...i, modifiers: J(i.modifiersJson, []) })) });
@@ -122,7 +123,7 @@ export async function getStaffView(staff: StaffSafe, stationFilter: string | nul
 // session, confirming cash, and moving money/tables around needs a manager
 // or the owner; write-offs additionally re-check a manager PIN (below).
 const MANAGER_ACTIONS = new Set(["closeSession", "confirmCash", "combine", "separate", "moveSession", "swapSessions", "blockDevice"]);
-const KITCHEN_ACTIONS = new Set(["bumpItem"]);
+const KITCHEN_ACTIONS = new Set(["bumpItem", "fireCourse"]);
 
 export async function staffAction(staff: StaffSafe, req: { headers: Headers }, body: Record<string, unknown>): Promise<SvcResult> {
   const r = await restaurantById(staff.restaurantId);
@@ -207,7 +208,9 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
     const order = await ownOrder(orderId);
     if (!order || order.status !== "pending") return fail(400, "Order is not pending");
     if (action === "approveOrder") {
-      await db.update(T.orders).set({ status: "in_kitchen", approvedBy: staff.id, approvedAt: now() }).where(eq(T.orders.id, orderId));
+      const firedAt = now();
+      await db.update(T.orders).set({ status: "in_kitchen", approvedBy: staff.id, approvedAt: firedAt }).where(eq(T.orders.id, orderId));
+      await db.update(T.orderItems).set({ firedAt }).where(and(eq(T.orderItems.orderId, orderId), eq(T.orderItems.course, 1)));
       // website delivery: simulated courier dispatch once food is ready happens at bump-all-done
       await audit(r.id, actor, "order.approve", "order", orderId, order.tableLabel);
     } else {
@@ -225,6 +228,24 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
       }
     }
     return ok({ ok: true });
+  }
+
+  if (action === "fireCourse") {
+    const orderId = Number(body.orderId);
+    const course = Number(body.course);
+    const order = await ownOrder(orderId);
+    if (!order || order.status !== "in_kitchen") return fail(400, "That order is not in the kitchen");
+    if (!Number.isInteger(course) || course < 1 || course > 10) return fail(400, "Course must be between 1 and 10");
+    const pending = await db.select().from(T.orderItems).where(and(eq(T.orderItems.orderId, orderId), eq(T.orderItems.course, course), eq(T.orderItems.status, "queued"), isNull(T.orderItems.firedAt)));
+    if (!pending.length) {
+      const existing = await db.select().from(T.orderItems).where(and(eq(T.orderItems.orderId, orderId), eq(T.orderItems.course, course)));
+      if (existing.length && existing.every((item) => item.firedAt !== null)) return ok({ ok: true, orderId, course, alreadyFired: true, itemCount: existing.length });
+      return fail(400, "That course has no fireable items");
+    }
+    const firedAt = now();
+    await db.update(T.orderItems).set({ firedAt }).where(and(eq(T.orderItems.orderId, orderId), eq(T.orderItems.course, course), eq(T.orderItems.status, "queued")));
+    await audit(r.id, actor, "order.course_fire", "order", orderId, `course ${course}`);
+    return ok({ ok: true, orderId, course, firedAt, itemCount: pending.length });
   }
 
   if (action === "voidOrder") {
@@ -256,6 +277,7 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
     const item = (await db.select().from(T.orderItems).where(eq(T.orderItems.id, itemId)).limit(1))[0];
     if (!item) return fail(404, "Item not found");
     if (item.status === "done") return ok({ ok: true });
+    if (item.firedAt === null) return fail(400, "That course has not been fired");
     // Status guard: only items of an approved (in-kitchen) order can be
     // bumped — a pending or rejected order must never reach the pass.
     const parent = await ownOrder(item.orderId);
@@ -263,8 +285,9 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
       return fail(400, "That order is not in the kitchen");
     }
     await db.update(T.orderItems).set({ status: "done" }).where(eq(T.orderItems.id, itemId));
-    const remaining = await db.select().from(T.orderItems).where(and(eq(T.orderItems.orderId, item.orderId), eq(T.orderItems.status, "queued")));
-    if (!remaining.length) {
+    const remaining = await db.select().from(T.orderItems).where(and(eq(T.orderItems.orderId, item.orderId), eq(T.orderItems.status, "queued"), isNotNull(T.orderItems.firedAt)));
+    const allDone = !(await db.select().from(T.orderItems).where(and(eq(T.orderItems.orderId, item.orderId), inArray(T.orderItems.status, ["queued", "served"]))).limit(1)).length;
+    if (!remaining.length && allDone) {
       await db.update(T.orders).set({ status: "served" }).where(eq(T.orders.id, item.orderId));
       const order = (await db.select().from(T.orders).where(eq(T.orders.id, item.orderId)).limit(1))[0];
       if (order?.kind === "web-delivery") {

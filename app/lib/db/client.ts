@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS session_guests (id INTEGER PRIMARY KEY AUTOINCREMENT,
 CREATE TABLE IF NOT EXISTS device_scans (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, device_id TEXT NOT NULL, table_id INTEGER NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS blocked_devices (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id INTEGER NOT NULL, device_id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, session_id INTEGER, kind TEXT NOT NULL DEFAULT 'dinein', status TEXT NOT NULL DEFAULT 'pending', idempotency_key TEXT NOT NULL UNIQUE, guest_name TEXT NOT NULL DEFAULT 'Guest', device_id TEXT, subtotal_cents INTEGER NOT NULL DEFAULT 0, gst_cents INTEGER NOT NULL DEFAULT 0, pst_cents INTEGER NOT NULL DEFAULT 0, tax_cents INTEGER NOT NULL DEFAULT 0, delivery_fee_cents INTEGER NOT NULL DEFAULT 0, courier_cost_cents INTEGER NOT NULL DEFAULT 0, delivery_provider TEXT, delivery_json TEXT NOT NULL DEFAULT '{}', flags_json TEXT NOT NULL DEFAULT '[]', table_label TEXT NOT NULL DEFAULT '', placed_by_staff_id INTEGER, created_at INTEGER NOT NULL, approved_by INTEGER, approved_at INTEGER);
-CREATE TABLE IF NOT EXISTS order_items (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL, menu_item_id INTEGER, name_snapshot TEXT NOT NULL, price_snapshot_cents INTEGER NOT NULL, qty INTEGER NOT NULL DEFAULT 1, modifiers_json TEXT NOT NULL DEFAULT '[]', instructions TEXT NOT NULL DEFAULT '', allergen_note TEXT NOT NULL DEFAULT '', station_id INTEGER NOT NULL, is_alcohol INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'queued', moved_flag TEXT);
+CREATE TABLE IF NOT EXISTS order_items (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL, menu_item_id INTEGER, name_snapshot TEXT NOT NULL, price_snapshot_cents INTEGER NOT NULL, qty INTEGER NOT NULL DEFAULT 1, modifiers_json TEXT NOT NULL DEFAULT '[]', instructions TEXT NOT NULL DEFAULT '', allergen_note TEXT NOT NULL DEFAULT '', station_id INTEGER NOT NULL, is_alcohol INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'queued', course INTEGER NOT NULL DEFAULT 1, fired_at INTEGER, moved_flag TEXT);
 CREATE TABLE IF NOT EXISTS waiter_calls (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, session_id INTEGER NOT NULL, table_label TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', created_at INTEGER NOT NULL, ack_by INTEGER);
 CREATE TABLE IF NOT EXISTS payments (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, session_id INTEGER, order_id INTEGER, provider TEXT NOT NULL, amount_cents INTEGER NOT NULL, tip_cents INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL, idempotency_key TEXT NOT NULL UNIQUE, receipt_email TEXT, share_id INTEGER, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS payment_shares (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id INTEGER NOT NULL, label TEXT NOT NULL, amount_cents INTEGER NOT NULL, tip_cents INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'open', payment_id INTEGER, created_at INTEGER NOT NULL);
@@ -81,8 +81,13 @@ function init() {
   raw.exec("PRAGMA journal_mode = WAL");
   raw.exec(DDL);
   // Additive migrations for databases created before these columns existed
-  // (CREATE TABLE IF NOT EXISTS never alters an existing table).
   const cols = (table: string) => (raw.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+  const orderItemCols = cols("order_items");
+  if (!orderItemCols.includes("course")) raw.exec("ALTER TABLE order_items ADD COLUMN course INTEGER NOT NULL DEFAULT 1");
+  if (!orderItemCols.includes("fired_at")) raw.exec("ALTER TABLE order_items ADD COLUMN fired_at INTEGER");
+  // Orders already in the kitchen predate course firing; preserve their current behavior.
+  raw.exec("UPDATE order_items SET fired_at = (COALESCE((SELECT approved_at FROM orders WHERE orders.id = order_items.order_id), (SELECT created_at FROM orders WHERE orders.id = order_items.order_id))) WHERE fired_at IS NULL AND order_id IN (SELECT id FROM orders WHERE status IN ('in_kitchen','served','completed'))");
+  // (CREATE TABLE IF NOT EXISTS never alters an existing table).
   if (!cols("restaurants").includes("order_review_mode")) {
     raw.exec("ALTER TABLE restaurants ADD COLUMN order_review_mode TEXT NOT NULL DEFAULT 'auto'");
   }
