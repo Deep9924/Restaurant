@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers as nextHeaders } from "next/headers";
 import { eq, gt, and } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import * as T from "@/lib/db/schema";
@@ -20,9 +20,11 @@ export async function createStaffSession(staffId: number) {
   c.set("tt_staff", t, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 12 });
   return t;
 }
-export async function currentStaff(): Promise<StaffSafe | null> {
+export async function currentStaff(headers?: Headers): Promise<StaffSafe | null> {
   const c = await cookies();
-  const t = c.get("tt_staff")?.value;
+  const requestHeaders = headers ?? await nextHeaders();
+  const bearer = requestHeaders.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
+  const t = bearer ?? c.get("tt_staff")?.value;
   if (!t) return null;
   const db = getDb();
   const rows = await db.select().from(T.authSessions)
@@ -81,9 +83,9 @@ export async function authenticate(req: { headers: Headers }, body: Record<strin
     if (!row || row.role === "owner") return fail(404, "Staff member not found");
     clearFailures(key);
     await audit(tenant.id, row.name, "auth.test_entry", "staff_user", row.id, "Testing mode entry (no PIN, no paired device)");
-    await createStaffSession(row.id);
+    const sessionToken = await createStaffSession(row.id);
     const { pinHash: _p, passwordHash: _w, ...safe } = row;
-    return ok({ staff: safe });
+    return ok({ staff: safe, token: sessionToken });
   }
 
   if (body.pin) {
@@ -119,9 +121,9 @@ export async function authenticate(req: { headers: Headers }, body: Record<strin
     if (isLegacySecret(row.pinHash)) {
       await db.update(T.staffUsers).set({ pinHash: pinHash(pin) }).where(eq(T.staffUsers.id, row.id));
     }
-    await createStaffSession(row.id);
+    const sessionToken = await createStaffSession(row.id);
     const { pinHash: _p, passwordHash: _w, ...safe } = row;
-    return ok({ staff: safe });
+    return ok({ staff: safe, token: sessionToken });
   }
 
   if (body.email && body.password) {
@@ -138,9 +140,9 @@ export async function authenticate(req: { headers: Headers }, body: Record<strin
     if (isLegacySecret(row.passwordHash)) {
       await db.update(T.staffUsers).set({ passwordHash: passwordHash(pw) }).where(eq(T.staffUsers.id, row.id));
     }
-    await createStaffSession(row.id);
+    const sessionToken = await createStaffSession(row.id);
     const { pinHash: _p, passwordHash: _w, ...safe } = row;
-    return ok({ staff: safe });
+    return ok({ staff: safe, token: sessionToken });
   }
 
   return fail(400, "Provide a PIN (paired devices only), or email + password");

@@ -13,8 +13,8 @@ export async function POST(req: NextRequest) {
     await ensureSeeded();
     const body = await readBody(req);
     if (body.action === "login") return respond(await adminLogin(req, body));
-    if (body.action === "logout") return respond(await adminLogout());
-    const admin = await currentAdmin();
+    if (body.action === "logout") return respond(await adminLogout(req.headers));
+    const admin = await currentAdmin(req.headers);
     if (!admin) return respond(fail(401, "Platform sign-in required"));
     if (body.action === "data") return respond(await adminData(admin));
     return respond(await adminAction(admin, body));
@@ -23,8 +23,8 @@ export async function POST(req: NextRequest) {
   }
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   await ensureSeeded();
-  const admin = await currentAdmin();
+  const admin = await currentAdmin(req.headers);
   return NextResponse.json({ admin }, { headers: { "Cache-Control": "no-store" } });
 }

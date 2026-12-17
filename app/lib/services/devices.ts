@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers as nextHeaders } from "next/headers";
 import { eq, and, isNull } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import * as T from "@/lib/db/schema";
@@ -17,7 +17,7 @@ const DEVICE_MAX_AGE = 60 * 60 * 24 * 365; // 1 year
 
 export type PairedDevice = typeof T.pairedDevices.$inferSelect;
 
-export async function issueDeviceCredential(args: { restaurantId: number; screenId: number; name: string; role: string }): Promise<void> {
+export async function issueDeviceCredential(args: { restaurantId: number; screenId: number; name: string; role: string }): Promise<string> {
   const db = getDb();
   const raw = token(32);
   await db.insert(T.pairedDevices).values({
@@ -26,11 +26,13 @@ export async function issueDeviceCredential(args: { restaurantId: number; screen
   });
   const c = await cookies();
   c.set(DEVICE_COOKIE, raw, { httpOnly: true, sameSite: "lax", path: "/", maxAge: DEVICE_MAX_AGE });
+  return raw;
 }
 
-export async function currentPairedDevice(): Promise<PairedDevice | null> {
+export async function currentPairedDevice(headers?: Headers): Promise<PairedDevice | null> {
   const c = await cookies();
-  const raw = c.get(DEVICE_COOKIE)?.value;
+  const requestHeaders = headers ?? await nextHeaders();
+  const raw = requestHeaders.get("x-device-token") ?? c.get(DEVICE_COOKIE)?.value;
   if (!raw) return null;
   const db = getDb();
   const rows = await db.select().from(T.pairedDevices)

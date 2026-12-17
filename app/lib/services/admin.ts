@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers as nextHeaders } from "next/headers";
 import { eq, gt, and, gte, desc } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { getDb } from "@/lib/db/client";
@@ -34,9 +34,11 @@ export async function createAdminSession(adminId: number) {
   return t;
 }
 
-export async function currentAdmin(): Promise<{ id: number; email: string } | null> {
+export async function currentAdmin(headers?: Headers): Promise<{ id: number; email: string } | null> {
   const c = await cookies();
-  const t = c.get("tt_admin")?.value;
+  const requestHeaders = headers ?? await nextHeaders();
+  const bearer = requestHeaders.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
+  const t = bearer ?? c.get("tt_admin")?.value;
   if (!t) return null;
   const db = getDb();
   const rows = await db.select().from(T.platformSessions)
@@ -61,14 +63,16 @@ export async function adminLogin(req: { headers: Headers }, body: Record<string,
   if (isLegacySecret(row.passwordHash)) {
     await db.update(T.platformAdmins).set({ passwordHash: passwordHash(pw) }).where(eq(T.platformAdmins.id, row.id));
   }
-  await createAdminSession(row.id);
+  const sessionToken = await createAdminSession(row.id);
   await auditAdmin(row.email, "admin.login", "");
-  return ok({ admin: { email: row.email } });
+  return ok({ admin: { email: row.email }, token: sessionToken });
 }
 
-export async function adminLogout(): Promise<SvcResult> {
+export async function adminLogout(headers?: Headers): Promise<SvcResult> {
   const c = await cookies();
-  const t = c.get("tt_admin")?.value;
+  const requestHeaders = headers ?? await nextHeaders();
+  const bearer = requestHeaders.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
+  const t = bearer ?? c.get("tt_admin")?.value;
   if (t) { const db = getDb(); await db.delete(T.platformSessions).where(eq(T.platformSessions.token, t)); }
   c.delete("tt_admin");
   return ok({ ok: true });
