@@ -190,6 +190,26 @@ export const orderItems = sqliteTable("order_items", {
   movedFlag: text("moved_flag"),
 });
 
+export const purchaseOrders = sqliteTable("purchase_orders", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  restaurantId: integer("restaurant_id").notNull(),
+  supplier: text("supplier").notNull().default(""),
+  status: text("status").notNull().default("draft"), // draft | ordered | received | cancelled
+  notes: text("notes").notNull().default(""),
+  createdAt: integer("created_at").notNull(),
+  receivedAt: integer("received_at"),
+  createdBy: integer("created_by"),
+});
+
+export const purchaseOrderItems = sqliteTable("purchase_order_items", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  purchaseOrderId: integer("purchase_order_id").notNull(),
+  menuItemId: integer("menu_item_id").notNull(),
+  nameSnapshot: text("name_snapshot").notNull(),
+  qty: integer("qty").notNull(),
+  receivedQty: integer("received_qty").notNull().default(0),
+});
+
 export const waiterCalls = sqliteTable("waiter_calls", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   restaurantId: integer("restaurant_id").notNull(),

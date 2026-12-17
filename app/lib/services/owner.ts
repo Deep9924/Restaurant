@@ -56,6 +56,8 @@ export async function getOwnerView(staff: StaffSafe) {
   const staffRows = (await db.select().from(T.staffUsers).where(eq(T.staffUsers.restaurantId, r.id)))
     .map(({ pinHash: _p, passwordHash: _w, ...rest }) => rest);
   const scr = await db.select().from(T.screens).where(eq(T.screens.restaurantId, r.id)).orderBy(T.screens.id);
+  const purchaseOrders = await db.select().from(T.purchaseOrders).where(eq(T.purchaseOrders.restaurantId, r.id)).orderBy(T.purchaseOrders.id);
+  const purchaseOrderItems = (await Promise.all(purchaseOrders.map((po) => db.select().from(T.purchaseOrderItems).where(eq(T.purchaseOrderItems.purchaseOrderId, po.id))))).flat();
   const stations = await db.select().from(T.stations).where(eq(T.stations.restaurantId, r.id)).orderBy(T.stations.sortOrder);
   // Daily report: "today" is the restaurant's day, in its own timezone —
   // not the server's.
@@ -97,7 +99,7 @@ export async function getOwnerView(staff: StaffSafe) {
   return {
     inventory: { lowStockCount: inventoryItems.length, outOfStockCount: inventoryItems.filter((item) => item.outOfStock).length, items: inventoryItems },
     restaurant: { ...r, tipPresets: J(r.tipPresets, [10, 15, 18, 20]), delivery: deliverySettingsFor(r), split: J(r.splitJson, { allowed: true }), hours: J<{ open?: string; close?: string }>(r.hoursJson, {}) },
-    menu, tables, staff: staffRows, screens: scr, stations, menuPromotions: menuPromos, webPromos,
+    menu, tables, staff: staffRows, screens: scr, purchaseOrders: purchaseOrders.map((po) => ({ ...po, items: purchaseOrderItems.filter((item) => item.purchaseOrderId === po.id) })), stations, menuPromotions: menuPromos, webPromos,
     report: { ordersToday: todaysOrders.length, salesCents, tipsCents, paymentsToday: todaysPays.length, byKind, rewardsIssued, delivery: deliveryReport },
     setup: setupDerived, audit: auditRows.slice(-20).reverse(),
     // Platform presence (scope §20): subdomain, custom domain, embed.
@@ -360,6 +362,38 @@ async function ownerActionInner(staff: StaffSafe, body: Record<string, unknown>)
     await db.delete(T.webPromos).where(eq(T.webPromos.id, Number(body.id)));
     await audit(r.id, actor, "webpromo.delete", "web_promo", Number(body.id), existing.code);
     return ok({ ok: true });
+  }
+  if (action === "createPurchaseOrder") {
+    const rawItems = Array.isArray(body.items) ? body.items as { itemId?: unknown; qty?: unknown }[] : [];
+    if (!rawItems.length || rawItems.length > 100) return fail(400, "Add between 1 and 100 items");
+    const valid: { item: typeof T.menuItems.$inferSelect; qty: number }[] = [];
+    for (const line of rawItems) {
+      const item = await ownItem(Number(line.itemId));
+      const qty = numInRange(line.qty, 1, 100000);
+      if (!item || qty === null) return fail(400, "Every purchase item must be valid");
+      valid.push({ item, qty: Math.round(qty) });
+    }
+    const [po] = await db.insert(T.purchaseOrders).values({ restaurantId: r.id, supplier: String(body.supplier ?? ""), status: "ordered", notes: String(body.notes ?? ""), createdAt: now(), createdBy: staff.id }).returning();
+    for (const line of valid) await db.insert(T.purchaseOrderItems).values({ purchaseOrderId: po.id, menuItemId: line.item.id, nameSnapshot: line.item.name, qty: line.qty });
+    await audit(r.id, actor, "inventory.purchase_order_create", "purchase_order", po.id, `${valid.length} items`);
+    return ok({ purchaseOrder: { ...po, items: valid.map((line) => ({ menuItemId: line.item.id, nameSnapshot: line.item.name, qty: line.qty, receivedQty: 0 })) } });
+  }
+  if (action === "receivePurchaseOrder") {
+    const po = (await db.select().from(T.purchaseOrders).where(eq(T.purchaseOrders.id, Number(body.id))).limit(1))[0];
+    if (!po || po.restaurantId !== r.id) return fail(404, "Purchase order not found");
+    if (po.status === "received") return ok({ ok: true, alreadyReceived: true });
+    if (!["ordered", "draft"].includes(po.status)) return fail(400, "Purchase order cannot be received");
+    const lines = await db.select().from(T.purchaseOrderItems).where(eq(T.purchaseOrderItems.purchaseOrderId, po.id));
+    for (const line of lines) {
+      const item = await ownItem(line.menuItemId);
+      if (!item) continue;
+      if (item.stockQty >= 0) await db.update(T.menuItems).set({ stockQty: item.stockQty + line.qty }).where(eq(T.menuItems.id, item.id));
+      await db.update(T.purchaseOrderItems).set({ receivedQty: line.qty }).where(eq(T.purchaseOrderItems.id, line.id));
+    }
+    const receivedAt = now();
+    await db.update(T.purchaseOrders).set({ status: "received", receivedAt }).where(eq(T.purchaseOrders.id, po.id));
+    await audit(r.id, actor, "inventory.purchase_order_receive", "purchase_order", po.id, `${lines.length} items received`);
+    return ok({ ok: true, id: po.id, receivedAt });
   }
   if (action === "updateStock") {
     const item = await ownItem(Number(body.id));
