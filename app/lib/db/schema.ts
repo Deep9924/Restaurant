@@ -91,6 +91,8 @@ export const menuItems = sqliteTable("menu_items", {
   stationId: integer("station_id").notNull(),
   isAlcohol: integer("is_alcohol").notNull().default(0),
   is86ed: integer("is_86ed").notNull().default(0),
+  stockQty: integer("stock_qty").notNull().default(-1),
+  lowStockThreshold: integer("low_stock_threshold").notNull().default(5),
   active: integer("active").notNull().default(1),
   tags: text("tags").notNull().default("[]"),
   // Dish flags (scope §22): Chef's special is a standing flag; "New" lasts

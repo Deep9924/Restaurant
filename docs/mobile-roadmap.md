@@ -28,7 +28,7 @@ The lock is intentionally an authorization boundary, not a cosmetic toggle. The 
 - **P0 offline operations:** safe reversible action queue with retry and conflict states is implemented; payments are intentionally excluded.
 - **P0 course firing / send-and-stay:** pending.
 - **P0 staff permissions:** server role matrix is implemented; finer-grained mobile permission visibility and manager re-auth flows remain pending.
-- **P1 inventory / 86 tracking:** backend support and mobile owner controls are implemented; stock counts and low-stock alerts remain pending.
+- **P1 inventory / 86 tracking:** backend support, stock counts, low-stock thresholds, alerts, and mobile owner controls are implemented; automated stock deduction and purchase-order workflows remain pending.
 
 ## Product improvements worth adding
 

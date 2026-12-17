@@ -45,7 +45,13 @@ export async function getOwnerView(staff: StaffSafe) {
   // Same assembly the guest/staff/web routes use (menuFull) — one source of
   // truth for the menu shape. Soft-deleted (inactive) items drop off the
   // owner's list too, which matches delete being a removal.
-  const menu = await menuFull(r.id);
+  const menuBase = await menuFull(r.id);
+  const stockById = new Map(items.map((item) => [item.id, item]));
+  const menu = menuBase.map((category) => ({ ...category, items: category.items.map((item) => {
+    const source = stockById.get(item.id);
+    return { ...item, stockQty: source?.stockQty ?? -1, lowStockThreshold: source?.lowStockThreshold ?? 5 };
+  }) }));
+  const inventoryItems = items.filter((item) => item.stockQty >= 0 && item.stockQty <= item.lowStockThreshold).map((item) => ({ id: item.id, name: item.name, stockQty: item.stockQty, lowStockThreshold: item.lowStockThreshold, outOfStock: item.stockQty === 0, is86ed: item.is86ed }));
   const tables = await db.select().from(T.diningTables).where(eq(T.diningTables.restaurantId, r.id)).orderBy(T.diningTables.id);
   const staffRows = (await db.select().from(T.staffUsers).where(eq(T.staffUsers.restaurantId, r.id)))
     .map(({ pinHash: _p, passwordHash: _w, ...rest }) => rest);
@@ -89,6 +95,7 @@ export async function getOwnerView(staff: StaffSafe) {
     .map((p) => ({ ...p, days: J<number[]>(p.daysJson, []), liveNow: promoActiveNow(p, r.timezone || "America/Regina") }));
   const webPromos = await db.select().from(T.webPromos).where(eq(T.webPromos.restaurantId, r.id)).orderBy(T.webPromos.id);
   return {
+    inventory: { lowStockCount: inventoryItems.length, outOfStockCount: inventoryItems.filter((item) => item.outOfStock).length, items: inventoryItems },
     restaurant: { ...r, tipPresets: J(r.tipPresets, [10, 15, 18, 20]), delivery: deliverySettingsFor(r), split: J(r.splitJson, { allowed: true }), hours: J<{ open?: string; close?: string }>(r.hoursJson, {}) },
     menu, tables, staff: staffRows, screens: scr, stations, menuPromotions: menuPromos, webPromos,
     report: { ordersToday: todaysOrders.length, salesCents, tipsCents, paymentsToday: todaysPays.length, byKind, rewardsIssued, delivery: deliveryReport },
@@ -353,6 +360,16 @@ async function ownerActionInner(staff: StaffSafe, body: Record<string, unknown>)
     await db.delete(T.webPromos).where(eq(T.webPromos.id, Number(body.id)));
     await audit(r.id, actor, "webpromo.delete", "web_promo", Number(body.id), existing.code);
     return ok({ ok: true });
+  }
+  if (action === "updateStock") {
+    const item = await ownItem(Number(body.id));
+    if (!item) return fail(404, "Item not found");
+    const stockQty = numInRange(body.stockQty, 0, 100000);
+    const lowStockThreshold = numInRange(body.lowStockThreshold ?? item.lowStockThreshold, 0, 100000);
+    if (stockQty === null || lowStockThreshold === null) return fail(400, "Stock values must be whole numbers from 0 to 100000");
+    await db.update(T.menuItems).set({ stockQty: Math.round(stockQty), lowStockThreshold: Math.round(lowStockThreshold) }).where(eq(T.menuItems.id, item.id));
+    await audit(r.id, actor, "inventory.stock_update", "menu_item", item.id, `${item.name}: ${Math.round(stockQty)} on hand; alert at ${Math.round(lowStockThreshold)}`);
+    return ok({ ok: true, id: item.id, stockQty: Math.round(stockQty), lowStockThreshold: Math.round(lowStockThreshold), lowStock: stockQty >= 0 && stockQty <= lowStockThreshold });
   }
   if (action === "toggle86") {
     const item = await ownItem(Number(body.id));

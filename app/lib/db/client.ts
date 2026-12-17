@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS staff_users (id INTEGER PRIMARY KEY AUTOINCREMENT, re
 CREATE TABLE IF NOT EXISTS auth_sessions (token TEXT PRIMARY KEY, staff_id INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS stations (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, name TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS menu_categories (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, name TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS menu_items (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, category_id INTEGER NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', price_cents INTEGER NOT NULL, photo_url TEXT NOT NULL DEFAULT '', allergens TEXT NOT NULL DEFAULT '[]', spice_level INTEGER NOT NULL DEFAULT 0, station_id INTEGER NOT NULL, is_alcohol INTEGER NOT NULL DEFAULT 0, is_86ed INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, tags TEXT NOT NULL DEFAULT '[]', sort_order INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS menu_items (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, category_id INTEGER NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', price_cents INTEGER NOT NULL, photo_url TEXT NOT NULL DEFAULT '', allergens TEXT NOT NULL DEFAULT '[]', spice_level INTEGER NOT NULL DEFAULT 0, station_id INTEGER NOT NULL, is_alcohol INTEGER NOT NULL DEFAULT 0, is_86ed INTEGER NOT NULL DEFAULT 0, stock_qty INTEGER NOT NULL DEFAULT -1, low_stock_threshold INTEGER NOT NULL DEFAULT 5, active INTEGER NOT NULL DEFAULT 1, tags TEXT NOT NULL DEFAULT '[]', sort_order INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS modifier_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, item_id INTEGER NOT NULL, name TEXT NOT NULL, required INTEGER NOT NULL DEFAULT 0, min_picks INTEGER NOT NULL DEFAULT 0, max_picks INTEGER NOT NULL DEFAULT 1, sort_order INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS modifiers (id INTEGER PRIMARY KEY AUTOINCREMENT, group_id INTEGER NOT NULL, name TEXT NOT NULL, price_delta_cents INTEGER NOT NULL DEFAULT 0, sort_order INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS table_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, primary_table_id INTEGER NOT NULL);
@@ -120,6 +120,8 @@ function init() {
   addTCol("shape", "shape TEXT NOT NULL DEFAULT 'rect'");
   // Dish-flag columns (scope §22) for menu_items.
   const icols = cols("menu_items");
+  if (!icols.includes("stock_qty")) raw.exec("ALTER TABLE menu_items ADD COLUMN stock_qty INTEGER NOT NULL DEFAULT -1");
+  if (!icols.includes("low_stock_threshold")) raw.exec("ALTER TABLE menu_items ADD COLUMN low_stock_threshold INTEGER NOT NULL DEFAULT 5");
   if (!icols.includes("is_chef_special")) raw.exec("ALTER TABLE menu_items ADD COLUMN is_chef_special INTEGER NOT NULL DEFAULT 0");
   if (!icols.includes("new_until")) raw.exec("ALTER TABLE menu_items ADD COLUMN new_until INTEGER");
   // Website promo codes (scope §27): the codes table + the discount
