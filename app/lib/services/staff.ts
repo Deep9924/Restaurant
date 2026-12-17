@@ -125,6 +125,7 @@ export async function getStaffView(staff: StaffSafe, stationFilter: string | nul
 // or the owner; write-offs additionally re-check a manager PIN (below).
 const MANAGER_ACTIONS = new Set(["closeSession", "confirmCash", "combine", "separate", "moveSession", "swapSessions", "blockDevice"]);
 const KITCHEN_ACTIONS = new Set(["bumpItem", "fireCourse"]);
+const POS_ACTIONS = new Set(["posPay"]);
 
 export async function staffAction(staff: StaffSafe, req: { headers: Headers }, body: Record<string, unknown>): Promise<SvcResult> {
   const r = await restaurantById(staff.restaurantId);
@@ -152,6 +153,9 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
   }
   if (MANAGER_ACTIONS.has(action) && !needManager()) {
     return fail(403, "Manager or owner only");
+  }
+  if (POS_ACTIONS.has(action) && !["pos", "manager", "owner"].includes(staff.role)) {
+    return fail(403, "POS, manager, or owner access required");
   }
 
   if (action === "saveLayout") {
@@ -335,7 +339,10 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
     if (order.status !== "in_kitchen") {
       return fail(400, "Only an approved order in the kitchen can be served");
     }
-    await db.update(T.orderItems).set({ status: "served" }).where(eq(T.orderItems.orderId, orderId));
+    const unfired = await db.select({ id: T.orderItems.id }).from(T.orderItems)
+      .where(and(eq(T.orderItems.orderId, orderId), isNull(T.orderItems.firedAt), inArray(T.orderItems.status, ["queued", "done"]))).limit(1);
+    if (unfired.length) return fail(400, "Fire all courses before serving this order");
+    await db.update(T.orderItems).set({ status: "served" }).where(and(eq(T.orderItems.orderId, orderId), isNotNull(T.orderItems.firedAt)));
     await db.update(T.orders).set({ status: "served" }).where(eq(T.orders.id, orderId));
     return ok({ ok: true });
   }
