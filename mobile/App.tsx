@@ -13,7 +13,16 @@ export default function App() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    mobileApi.currentUser().then((result) => { if (result.ok && result.data.staff) setUser(result.data.staff); }).catch(() => {});
+    let active = true;
+    (async () => {
+      try {
+        const staff = await mobileApi.currentUser();
+        if (active && staff.ok && staff.data.staff) { setUser(staff.data.staff); return; }
+        const admin = await mobileApi.currentAdmin();
+        if (active && admin.ok && admin.data.admin) setUser({ email: admin.data.admin.email, role: "admin" });
+      } catch { /* show the sign-in screen when the server is unavailable */ }
+    })();
+    return () => { active = false; };
   }, []);
 
   const signIn = async () => {
