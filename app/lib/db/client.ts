@@ -76,6 +76,18 @@ CREATE TABLE IF NOT EXISTS platform_admins (id INTEGER PRIMARY KEY AUTOINCREMENT
 CREATE TABLE IF NOT EXISTS platform_sessions (token TEXT PRIMARY KEY, admin_id INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS platform_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, admin_email TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS menu_promotions (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, name TEXT NOT NULL, target_type TEXT NOT NULL, item_id INTEGER, category_id INTEGER, kind TEXT NOT NULL, value INTEGER NOT NULL, days_json TEXT NOT NULL DEFAULT '[]', start_date TEXT NOT NULL DEFAULT '', end_date TEXT NOT NULL DEFAULT '', start_min INTEGER, end_min INTEGER, active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS reservations (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, guest_name TEXT NOT NULL, phone TEXT, email TEXT, party_size INTEGER NOT NULL DEFAULT 2, starts_at INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'booked', table_id INTEGER, notes TEXT NOT NULL DEFAULT '', created_by INTEGER, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_reservations_restaurant_time ON reservations (restaurant_id, starts_at);
+CREATE TABLE IF NOT EXISTS waitlist_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, guest_name TEXT NOT NULL, phone TEXT, party_size INTEGER NOT NULL DEFAULT 2, quoted_wait_min INTEGER NOT NULL DEFAULT 30, status TEXT NOT NULL DEFAULT 'waiting', table_id INTEGER, joined_at INTEGER NOT NULL, seated_at INTEGER, notes TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS idx_waitlist_restaurant_status ON waitlist_entries (restaurant_id, status, joined_at);
+CREATE TABLE IF NOT EXISTS guest_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, guest_id INTEGER NOT NULL, note TEXT NOT NULL, created_by INTEGER, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS pos_integrations (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, provider TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'configured', config_json TEXT NOT NULL DEFAULT '{}', last_sync_at INTEGER, created_at INTEGER NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_pos_integrations_unique ON pos_integrations (restaurant_id, provider);
+CREATE TABLE IF NOT EXISTS location_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS location_group_members (id INTEGER PRIMARY KEY AUTOINCREMENT, group_id INTEGER NOT NULL, restaurant_id INTEGER NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_location_group_member_unique ON location_group_members (group_id, restaurant_id);
+CREATE TABLE IF NOT EXISTS reauth_sessions (token TEXT PRIMARY KEY, staff_id INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
+
 `;
 
 function init() {

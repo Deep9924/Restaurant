@@ -1,5 +1,7 @@
 import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
 
+export { reservations, waitlistEntries, guestNotes, posIntegrations, locationGroups, locationGroupMembers, reauthSessions } from "./db/operations-schema";
+
 export const restaurants = sqliteTable("restaurants", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),

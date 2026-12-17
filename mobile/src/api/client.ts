@@ -67,8 +67,11 @@ export const mobileApi = {
   currentUser: () => call<{ staff?: SessionUser }>("/api/auth"),
   owner: () => call<Record<string, unknown>>("/api/owner"),
   staff: () => call<Record<string, unknown>>("/api/staff"),
+  operations: () => call<Record<string, unknown>>("/api/operations"),
   admin: () => call<Record<string, unknown>>("/api/admin", undefined, ADMIN_TOKEN_KEY),
   ownerAction: (body: Record<string, unknown>) => post<Record<string, unknown>>("/api/owner", body),
   staffAction: (body: Record<string, unknown>) => post<Record<string, unknown>>("/api/staff", body),
+  operationsAction: (body: Record<string, unknown>) => post<Record<string, unknown>>("/api/operations", body),
+  reauthenticate: (body: Record<string, unknown>) => post<Record<string, unknown>>("/api/reauth", body),
   saveLayout: (moduleOrder: string[]) => post<Record<string, unknown>>("/api/staff", { action: "saveLayout", moduleOrder }),
 };

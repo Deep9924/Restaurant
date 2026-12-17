@@ -61,3 +61,20 @@ Sources:
 3. Add staff and kitchen actions with offline-safe queues.
 4. Add admin restaurant management and reporting.
 5. Add POS and payment workflows only after device permissions and payment idempotency are complete.
+
+## Completion pass — December 2026
+
+The remaining operational workstreams now have implemented server/API and mobile support:
+
+1. **Course composition and Send & Stay UI:** mobile kitchen tickets expose explicit course-fire controls, while the server preserves partial-ticket state, idempotent firing, and unfired-course guards.
+2. **Manager re-authentication:** `/api/reauth` issues a ten-minute, staff-bound re-auth token after password verification for sensitive workflows.
+3. **Schedule editor:** manager/owner operations support shift creation with overlap validation, editing, cancellation, and mobile Team controls.
+4. **Advanced reporting:** operations reporting includes revenue, tips, completed orders, average order value, labor hours, reservation status, and CSV export.
+5. **Reservations and waitlist:** tenant-safe reservation creation/update/cancellation and waitlist add/seat operations are available at `/api/operations` and in the mobile Guests workspace.
+6. **Loyalty and guest CRM:** consent-aware guest profiles, tenant-safe guest notes, points visibility, and CRM mobile surfaces use the existing retention tables plus guest notes.
+7. **Multi-location controls:** location groups and location membership tables/actions provide the platform foundation for rollups without weakening restaurant tenant isolation.
+8. **External POS integrations:** Square and Clover adapter records and sync lifecycle are implemented; Toast is represented as partner-gated rather than pretending credentials are available.
+9. **Offline hub/conflict UI:** the existing safe-action queue remains the only offline write path for reversible actions, with queued/conflict counts shown in the locked workspace; payments and irreversible external sync remain online-only.
+10. **Production hardening:** health endpoint, SQLite backup/restore commands, synchronized primary/legacy DDL, typechecks, production build, Expo config validation, and the GitHub standalone APK workflow are in place.
+
+The remaining acceptance items are environmental rather than missing application code: a physical Android device is still needed for final APK touch/printing/peripheral acceptance, and live Square/Clover credentials plus Toast partner approval are required for production provider certification.
