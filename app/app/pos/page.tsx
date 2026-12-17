@@ -17,6 +17,8 @@ export default function PosPage() {
   const [cart, setCart] = useState<PosCartLine[]>([]);
   const [tableId, setTableId] = useState("");
   const [lastOrder, setLastOrder] = useState<{ id: number; totalCents: number } | null>(null);
+  const [payAmount, setPayAmount] = useState("");
+  const [tipCents, setTipCents] = useState(0);
   const [msg, setMsg] = useState("");
 
   const load = useCallback(async () => {
@@ -46,13 +48,13 @@ export default function PosPage() {
     setLastOrder(o); setCart([]); setMsg(`Order #${o.id} sent to the kitchen.`);
     load();
   };
-  const payLast = async (method: string) => {
+  const payLast = async (method: string, amountCents?: number) => {
     if (!lastOrder) return;
-    const { ok, queued } = await staffPost({ action: "posPay", orderId: lastOrder.id, method, idempotencyKey: `pospay-${lastOrder.id}` }, "POS payment");
+    const { ok, queued } = await staffPost({ action: amountCents && amountCents < lastOrder.totalCents ? "posSplitPay" : "posPay", orderId: lastOrder.id, method, amountCents: amountCents || undefined, tipCents, idempotencyKey: `pospay-${lastOrder.id}-${amountCents || lastOrder.totalCents}-${tipCents}` }, "POS payment");
     // A queued (offline) payment is NOT a paid order yet — never announce
     // it as paid until the server has confirmed it.
     if (queued) { setMsg("Offline — payment queued and will sync when you reconnect. It is not confirmed yet."); return; }
-    if (ok) { setMsg(`Order #${lastOrder.id} paid by ${method === "cash" ? "cash" : "card (simulated)"}. Receipt printed (simulated).`); setLastOrder(null); }
+    if (ok) { setMsg(`Order #${lastOrder.id} payment recorded by ${method === "cash" ? "cash" : "card (simulated)"}.`); setPayAmount(""); setTipCents(0); if (!amountCents || amountCents >= lastOrder.totalCents) setLastOrder(null); }
   };
 
   return (
@@ -69,7 +71,7 @@ export default function PosPage() {
         <PosMenuGrid menu={state.menu} cart={cart}
           onAdd={(i) => setCart((prev) => { const ex = prev.find((l) => l.itemId === i.id); return ex ? prev.map((l) => l.itemId === i.id ? { ...l, qty: l.qty + 1 } : l) : [...prev, { itemId: i.id, qty: 1 }]; })} />
         <PosCartPanel cart={cart} flat={flat} floor={state.floor} tableId={tableId} total={total} lastOrder={lastOrder}
-          onTable={setTableId} onCart={setCart} onPlace={place} onPayLast={payLast} />
+          onTable={setTableId} onCart={setCart} onPlace={place} onPayLast={payLast} payAmount={payAmount} onPayAmount={setPayAmount} tipCents={tipCents} onTip={setTipCents} />
       </div>
     </main>
   );

@@ -126,9 +126,9 @@ export async function getStaffView(staff: StaffSafe, stationFilter: string | nul
 // Role matrix (scope §6): kitchen screens may only bump items; closing a
 // session, confirming cash, and moving money/tables around needs a manager
 // or the owner; write-offs additionally re-check a manager PIN (below).
-const MANAGER_ACTIONS = new Set(["closeSession", "confirmCash", "combine", "separate", "moveSession", "swapSessions", "blockDevice"]);
+const MANAGER_ACTIONS = new Set(["closeSession", "confirmCash", "combine", "separate", "moveSession", "swapSessions", "blockDevice", "posRefund"]);
 const KITCHEN_ACTIONS = new Set(["bumpItem", "fireCourse"]);
-const POS_ACTIONS = new Set(["posPay"]);
+const POS_ACTIONS = new Set(["posPay", "posSplitPay"]);
 
 export async function staffAction(staff: StaffSafe, req: { headers: Headers }, body: Record<string, unknown>): Promise<SvcResult> {
   const r = await restaurantById(staff.restaurantId);
@@ -404,7 +404,7 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
     }
   }
 
-  if (action === "posPay") {
+  if (action === "posPay" || action === "posSplitPay") {
     // Record payment for a POS (counter) order with no session.
     const orderId = Number(body.orderId);
     const order = await ownOrder(orderId);
@@ -412,14 +412,30 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
     const idem = String(body.idempotencyKey ?? `pospay-${orderId}`);
     const existing = await db.select().from(T.payments).where(eq(T.payments.idempotencyKey, idem)).limit(1);
     if (existing.length) return ok({ payment: existing[0] });
+    const prior = await db.select().from(T.payments).where(and(eq(T.payments.orderId, orderId), eq(T.payments.restaurantId, r.id), inArray(T.payments.status, ["succeeded", "pending_cash"])));
+    const paidCents = prior.reduce((sum, p) => sum + p.amountCents, 0);
+    const totalCents = order.subtotalCents + order.taxCents + order.deliveryFeeCents;
+    const amountCents = body.amountCents === undefined ? totalCents - paidCents : Number(body.amountCents);
+    const tipCents = Math.max(0, Number(body.tipCents ?? 0));
+    if (!Number.isInteger(amountCents) || amountCents <= 0 || amountCents > totalCents - paidCents) return fail(400, "Payment amount exceeds the remaining balance");
+    if (!Number.isInteger(tipCents) || tipCents > amountCents) return fail(400, "Tip amount is invalid");
+    const method = body.method === "cash" ? "cash" : body.method === "card" ? "sim-card" : "sim-card";
     const [p] = await db.insert(T.payments).values({
-      restaurantId: r.id, sessionId: null, orderId, provider: body.method === "cash" ? "cash" : "sim-card",
-      amountCents: order.subtotalCents + order.taxCents, tipCents: 0, status: "succeeded",
+      restaurantId: r.id, sessionId: null, orderId, provider: method,
+      amountCents, tipCents, status: "succeeded",
       idempotencyKey: idem, createdAt: now(),
     }).returning();
-    await db.update(T.orders).set({ status: "completed" }).where(and(eq(T.orders.id, orderId), eq(T.orders.status, "served")));
+    if (paidCents + amountCents >= totalCents) await db.update(T.orders).set({ status: "completed" }).where(and(eq(T.orders.id, orderId), inArray(T.orders.status, ["in_kitchen", "served", "completed"])));
     await audit(r.id, actor, "payment.pos", "payment", p.id, `order ${orderId}`);
-    return ok({ payment: p });
+    return ok({ payment: p, remainingCents: Math.max(0, totalCents - paidCents - amountCents) });
+  }
+
+  if (action === "posRefund") {
+    const paymentId = Number(body.paymentId); const payment = (await db.select().from(T.payments).where(and(eq(T.payments.id, paymentId), eq(T.payments.restaurantId, r.id))).limit(1))[0];
+    if (!payment || payment.status !== "succeeded") return fail(404, "Payment not found or already refunded");
+    await db.update(T.payments).set({ status: "refunded" }).where(eq(T.payments.id, payment.id));
+    await audit(r.id, actor, "payment.pos_refund", "payment", payment.id, String(body.reason ?? "manager refund"));
+    return ok({ ok: true, paymentId: payment.id, status: "refunded" });
   }
 
   if (action === "confirmCash") {

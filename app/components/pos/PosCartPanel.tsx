@@ -6,11 +6,12 @@ import { cardCls } from "@/components/shared/primitives";
 import type { FloorEntry, MenuItem } from "@/lib/client/types";
 import type { PosCartLine } from "@/components/pos/PosMenuGrid";
 
-export function PosCartPanel({ cart, flat, floor, tableId, total, lastOrder, onTable, onCart, onPlace, onPayLast }: {
+export function PosCartPanel({ cart, flat, floor, tableId, total, lastOrder, onTable, onCart, onPlace, onPayLast, payAmount, onPayAmount, tipCents, onTip }: {
   cart: PosCartLine[]; flat: MenuItem[]; floor: FloorEntry[]; tableId: string; total: number;
   lastOrder: { id: number; totalCents: number } | null;
   onTable: (v: string) => void; onCart: (c: PosCartLine[]) => void;
-  onPlace: () => void; onPayLast: (method: string) => void;
+  onPlace: () => void; onPayLast: (method: string, amountCents?: number) => void;
+  payAmount: string; onPayAmount: (v: string) => void; tipCents: number; onTip: (v: number) => void;
 }) {
   return (
     <aside className={`${cardCls} p-5 lg:sticky lg:top-[68px] text-sm`}>
@@ -46,8 +47,12 @@ export function PosCartPanel({ cart, flat, floor, tableId, total, lastOrder, onT
       {lastOrder && (
         <div className="mt-4 border-t border-stone-100 pt-4 grid gap-2 animate-rise">
           <div className="flex justify-between"><span>Order #{lastOrder.id}</span><span className="font-semibold tabular-nums">{money(lastOrder.totalCents)}</span></div>
-          <button onClick={() => onPayLast("card")} className="w-full min-h-11 border border-stone-300 rounded-xl font-medium transition duration-150 hover:border-stone-400 active:scale-[0.98]">Take card (simulated)</button>
-          <button onClick={() => onPayLast("cash")} className="w-full min-h-11 border border-stone-300 rounded-xl font-medium transition duration-150 hover:border-stone-400 active:scale-[0.98]">Take cash</button>
+          <label className="grid gap-1 text-xs text-stone-600">Payment amount (leave blank for full balance)
+            <input inputMode="numeric" value={payAmount} onChange={(e) => onPayAmount(e.target.value)} placeholder={String(lastOrder.totalCents)} className="min-h-10 rounded-lg border border-stone-300 px-3" />
+          </label>
+          <div className="flex gap-2 items-center text-xs text-stone-600"><span>Tip</span>{[0, 10, 15, 20].map((pct) => <button key={pct} onClick={() => onTip(Math.round(lastOrder.totalCents * pct / 100))} className="border border-stone-300 rounded-lg px-2.5 py-2">{pct}%</button>)}</div>
+          <button onClick={() => onPayLast("card", payAmount ? Number(payAmount) : undefined)} className="w-full min-h-11 border border-stone-300 rounded-xl font-medium transition duration-150 hover:border-stone-400 active:scale-[0.98]">Take card (simulated)</button>
+          <button onClick={() => onPayLast("cash", payAmount ? Number(payAmount) : undefined)} className="w-full min-h-11 border border-stone-300 rounded-xl font-medium transition duration-150 hover:border-stone-400 active:scale-[0.98]">Take cash</button>
         </div>
       )}
     </aside>
