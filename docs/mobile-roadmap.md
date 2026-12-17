@@ -22,6 +22,14 @@ The initial `mobile/` workspace provides:
 
 The lock is intentionally an authorization boundary, not a cosmetic toggle. The next backend phase should add a signed workstation profile with a device ID, allowed role, module order, lock state, and audit trail. Revocation should happen from the owner’s Screens area.
 
+## Current implementation status
+
+- **P0 workstation profiles:** pairing, native device identity, role scope, revocation, audit events, and locked mobile layouts are implemented; server-persisted module ordering remains open.
+- **P0 offline operations:** safe reversible action queue with retry and conflict states is implemented; payments are intentionally excluded.
+- **P0 course firing / send-and-stay:** pending.
+- **P0 staff permissions:** server role matrix is implemented; finer-grained mobile permission visibility and manager re-auth flows remain pending.
+- **P1 inventory / 86 tracking:** backend support and mobile owner controls are implemented; stock counts and low-stock alerts remain pending.
+
 ## Product improvements worth adding
 
 | Priority | Improvement | Why it matters | Product slice |
