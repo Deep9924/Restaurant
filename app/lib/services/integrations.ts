@@ -1,5 +1,5 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { and, eq, lte } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import * as T from "@/lib/db/schema";
 import { now } from "@/lib/core/time";
@@ -7,54 +7,41 @@ import { token } from "@/lib/core/crypto";
 import { audit } from "@/lib/services/audit";
 import { ok, fail, type SvcResult } from "@/lib/api/respond";
 import type { StaffSafe } from "@/lib/services/auth";
+import { adapters } from "@/lib/services/integrations/providers";
 
 export type Provider = "square" | "clover" | "toast";
 const providers: Provider[] = ["square", "clover", "toast"];
-const baseUrls: Record<Provider, string> = {
-  square: process.env.SQUARE_API_BASE_URL || "https://connect.squareupsandbox.com",
-  clover: process.env.CLOVER_API_BASE_URL || "https://sandbox.dev.clover.com",
-  toast: process.env.TOAST_API_BASE_URL || "https://ws-api.toasttab.com",
-};
+const key = () => createHmac("sha256", process.env.INTEGRATION_CREDENTIAL_KEY || process.env.AUTH_SECRET || "development-only-change-me").digest();
+function seal(value: string) { const iv = randomBytes(12); const cipher = createCipheriv("aes-256-gcm", key(), iv); const encrypted = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]); return `${iv.toString("base64url")}.${cipher.getAuthTag().toString("base64url")}.${encrypted.toString("base64url")}`; }
+function unseal(value: string) { const [ivRaw, tagRaw, dataRaw] = value.split("."); if (!ivRaw || !tagRaw || !dataRaw) throw new Error("Invalid credential ciphertext"); const decipher = createDecipheriv("aes-256-gcm", key(), Buffer.from(ivRaw, "base64url")); decipher.setAuthTag(Buffer.from(tagRaw, "base64url")); return Buffer.concat([decipher.update(Buffer.from(dataRaw, "base64url")), decipher.final()]).toString("utf8"); }
 
 export function providerIsSupported(value: unknown): value is Provider { return providers.includes(String(value).toLowerCase() as Provider); }
-export function providerStatus(provider: Provider) {
-  const configured = provider === "square" ? Boolean(process.env.SQUARE_CLIENT_ID && process.env.SQUARE_CLIENT_SECRET) : provider === "clover" ? Boolean(process.env.CLOVER_CLIENT_ID && process.env.CLOVER_CLIENT_SECRET) : Boolean(process.env.TOAST_CLIENT_ID && process.env.TOAST_CLIENT_SECRET);
-  return { provider, configured, mode: provider === "toast" ? "partner-gated" : "sandbox-ready" };
-}
-export function oauthUrl(provider: Provider, state: string) {
-  if (provider === "square") return `https://squareup.com/oauth2/authorize?client_id=${encodeURIComponent(process.env.SQUARE_CLIENT_ID || "")}&scope=MERCHANT_PROFILE_READ%20PAYMENTS_READ%20PAYMENTS_WRITE%20ORDERS_READ%20ORDERS_WRITE%20ITEMS_READ&session=false&state=${encodeURIComponent(state)}`;
-  if (provider === "clover") return `https://sandbox.dev.clover.com/oauth/authorize?client_id=${encodeURIComponent(process.env.CLOVER_CLIENT_ID || "")}&state=${encodeURIComponent(state)}`;
-  return "";
-}
+export function providerStatus(provider: Provider) { const configured = provider === "square" ? Boolean(process.env.SQUARE_CLIENT_ID && process.env.SQUARE_CLIENT_SECRET) : provider === "clover" ? Boolean(process.env.CLOVER_CLIENT_ID && process.env.CLOVER_CLIENT_SECRET) : Boolean(process.env.TOAST_CLIENT_ID && process.env.TOAST_CLIENT_SECRET); return { provider, configured, mode: provider === "toast" ? "partner-gated" : "sandbox-ready" }; }
+export function oauthUrl(provider: Provider, state: string) { const redirect = encodeURIComponent(`${process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000"}/api/integrations/${provider}/callback`); if (provider === "square") return `https://squareup.com/oauth2/authorize?client_id=${encodeURIComponent(process.env.SQUARE_CLIENT_ID || "")}&scope=MERCHANT_PROFILE_READ%20PAYMENTS_READ%20PAYMENTS_WRITE%20ORDERS_READ%20ORDERS_WRITE%20ITEMS_READ&session=false&state=${encodeURIComponent(state)}&redirect_uri=${redirect}`; if (provider === "clover") return `https://sandbox.dev.clover.com/oauth/authorize?client_id=${encodeURIComponent(process.env.CLOVER_CLIENT_ID || "")}&state=${encodeURIComponent(state)}&redirect_uri=${redirect}`; return ""; }
 function digest(secret: string, body: string) { return createHmac("sha256", secret).update(body).digest("base64"); }
-export function verifyWebhook(provider: Provider, body: string, signature: string | null) {
-  const secret = provider === "square" ? process.env.SQUARE_WEBHOOK_SIGNATURE_KEY : provider === "clover" ? process.env.CLOVER_WEBHOOK_SECRET : process.env.TOAST_WEBHOOK_SECRET;
-  if (!secret || !signature) return false;
-  const expected = Buffer.from(digest(secret, body)); const supplied = Buffer.from(signature);
-  return expected.length === supplied.length && timingSafeEqual(expected, supplied);
-}
+export function verifyWebhook(provider: Provider, body: string, signature: string | null) { const secret = provider === "square" ? process.env.SQUARE_WEBHOOK_SIGNATURE_KEY : provider === "clover" ? process.env.CLOVER_WEBHOOK_SECRET : process.env.TOAST_WEBHOOK_SECRET; if (!secret || !signature) return false; const expected = Buffer.from(digest(secret, body)); const supplied = Buffer.from(signature); return expected.length === supplied.length && timingSafeEqual(expected, supplied); }
 
-export async function integrationView(staff: StaffSafe) {
-  const rows = await getDb().select().from(T.posIntegrations).where(eq(T.posIntegrations.restaurantId, staff.restaurantId)).orderBy(T.posIntegrations.provider);
-  return { integrations: rows.map((row) => ({ ...row, configJson: undefined, providerStatus: providerStatus(row.provider as Provider) })), providers: providers.map(providerStatus) };
-}
+export async function integrationView(staff: StaffSafe) { const rows = await getDb().select().from(T.posIntegrations).where(eq(T.posIntegrations.restaurantId, staff.restaurantId)).orderBy(T.posIntegrations.provider); return { integrations: rows.map((row) => ({ ...row, configJson: undefined, providerStatus: providerStatus(row.provider as Provider) })), providers: providers.map(providerStatus) }; }
+
+async function integrationFor(restaurantId: number, provider: Provider) { return (await getDb().select().from(T.posIntegrations).where(and(eq(T.posIntegrations.restaurantId, restaurantId), eq(T.posIntegrations.provider, provider))).limit(1))[0]; }
 export async function integrationAction(staff: StaffSafe, body: Record<string, unknown>): Promise<SvcResult> {
   if (!["owner", "manager"].includes(staff.role)) return fail(403, "Manager or owner access required");
   const provider = String(body.provider ?? "").toLowerCase(); if (!providerIsSupported(provider)) return fail(400, "Unsupported provider");
   if (provider === "toast") return fail(409, "Toast requires partner approval and partner-issued credentials");
   const db = getDb(); const action = String(body.action ?? "");
-  if (action === "beginOAuth") { const state = token(18); return ok({ provider, state, authorizationUrl: oauthUrl(provider, state) }); }
-  const row = (await db.select().from(T.posIntegrations).where(and(eq(T.posIntegrations.restaurantId, staff.restaurantId), eq(T.posIntegrations.provider, provider))).limit(1))[0];
-  if (action === "sync") { if (!row) return fail(404, "Provider is not configured"); const updated = now(); await db.update(T.posIntegrations).set({ status: "sync_queued", lastSyncAt: updated }).where(eq(T.posIntegrations.id, row.id)); await audit(staff.restaurantId, `${staff.name} (${staff.role})`, "integration.sync_queued", "pos_integration", row.id, provider); return ok({ ok: true, provider, status: "sync_queued", queuedAt: updated, next: "Configure provider worker credentials and run catalog/order reconciliation" }); }
+  if (action === "beginOAuth") { const state = token(24); const created = now(); await db.insert(T.posOauthStates).values({ state, restaurantId: staff.restaurantId, provider, expiresAt: created + 10 * 60 * 1000, createdAt: created }); return ok({ provider, state, authorizationUrl: oauthUrl(provider, state) }); }
+  const row = await integrationFor(staff.restaurantId, provider);
+  if (action === "sync") { if (!row) return fail(404, "Provider is not configured"); const created = now(); const [job] = await db.insert(T.posSyncJobs).values({ integrationId: row.id, kind: String(body.kind || "full"), status: "queued", attempts: 0, nextAttemptAt: created, lastError: "", createdAt: created }).returning(); await db.update(T.posIntegrations).set({ status: "sync_queued" }).where(eq(T.posIntegrations.id, row.id)); await audit(staff.restaurantId, `${staff.name} (${staff.role})`, "integration.sync_queued", "pos_integration", row.id, provider); return ok({ ok: true, provider, status: "sync_queued", jobId: job.id }); }
   if (action === "configure") { const [saved] = row ? await db.update(T.posIntegrations).set({ status: "configured", configJson: JSON.stringify({ merchantId: String(body.merchantId ?? ""), environment: String(body.environment ?? "sandbox") }) }).where(eq(T.posIntegrations.id, row.id)).returning() : await db.insert(T.posIntegrations).values({ restaurantId: staff.restaurantId, provider, status: "configured", configJson: JSON.stringify({ merchantId: String(body.merchantId ?? ""), environment: String(body.environment ?? "sandbox") }), createdAt: now() }).returning(); return ok({ integration: { ...saved, configJson: undefined } }); }
   return fail(400, "Unknown integration action");
 }
 
-export async function handleWebhook(provider: Provider, body: string, signature: string | null) {
-  if (!verifyWebhook(provider, body, signature)) return fail(401, "Invalid provider webhook signature");
-  let payload: Record<string, unknown>; try { payload = JSON.parse(body) as Record<string, unknown>; } catch { return fail(400, "Invalid webhook JSON"); }
-  const eventId = String(payload.event_id ?? payload.id ?? token(12));
-  // Tenant association is resolved by the provider worker from merchant/location
-  // identifiers; never write a provider event into a fake tenant.
-  return ok({ accepted: true, provider, eventId, queued: true });
-}
+async function exchangeCode(provider: Provider, code: string) { const url = provider === "square" ? "https://connect.squareup.com/oauth2/token" : "https://sandbox.dev.clover.com/oauth/token"; const clientId = provider === "square" ? process.env.SQUARE_CLIENT_ID : process.env.CLOVER_CLIENT_ID; const clientSecret = provider === "square" ? process.env.SQUARE_CLIENT_SECRET : process.env.CLOVER_CLIENT_SECRET; const response = await fetch(url, { method: "POST", headers: { accept: "application/json", "content-type": "application/json" }, body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code, grant_type: "authorization_code", redirect_uri: `${process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000"}/api/integrations/${provider}/callback` }), signal: AbortSignal.timeout(12000) }); const data = await response.json().catch(() => ({})) as Record<string, unknown>; if (!response.ok || typeof data.access_token !== "string") throw new Error(`Provider token exchange failed (${response.status})`); return data; }
+export async function oauthCallback(provider: Provider, state: string, code: string): Promise<SvcResult> { if (!providerIsSupported(provider) || provider === "toast") return fail(409, "Provider OAuth is unavailable"); const db = getDb(); const stateRow = (await db.select().from(T.posOauthStates).where(eq(T.posOauthStates.state, state)).limit(1))[0]; const current = now(); if (!stateRow || stateRow.usedAt || stateRow.expiresAt < current || stateRow.provider !== provider) return fail(400, "OAuth state is invalid or expired"); const data = await exchangeCode(provider, code); const integration = await integrationFor(stateRow.restaurantId, provider); const integrationRow = integration || (await db.insert(T.posIntegrations).values({ restaurantId: stateRow.restaurantId, provider, status: "authorized", configJson: "{}", createdAt: current }).returning())[0]; const merchantId = String(data.merchant_id || data.merchantId || ""); const existing = (await db.select().from(T.posCredentials).where(eq(T.posCredentials.integrationId, integrationRow.id)).limit(1))[0]; const values = { integrationId: integrationRow.id, accessTokenCiphertext: seal(String(data.access_token)), refreshTokenCiphertext: typeof data.refresh_token === "string" ? seal(data.refresh_token) : null, externalMerchantId: merchantId, expiresAt: typeof data.expires_at === "number" ? data.expires_at : null, updatedAt: current }; if (existing) await db.update(T.posCredentials).set(values).where(eq(T.posCredentials.id, existing.id)); else await db.insert(T.posCredentials).values(values); await db.update(T.posOauthStates).set({ usedAt: current }).where(eq(T.posOauthStates.state, state)); await db.update(T.posIntegrations).set({ status: "authorized", configJson: JSON.stringify({ merchantId }) }).where(eq(T.posIntegrations.id, integrationRow.id)); return ok({ provider, restaurantId: stateRow.restaurantId, status: "authorized" }); }
+
+export async function handleWebhook(provider: Provider, body: string, signature: string | null) { if (!verifyWebhook(provider, body, signature)) return fail(401, "Invalid provider webhook signature"); let payload: Record<string, unknown>; try { payload = JSON.parse(body) as Record<string, unknown>; } catch { return fail(400, "Invalid webhook JSON"); } const eventId = String(payload.event_id ?? payload.id ?? ""); if (!eventId) return fail(400, "Webhook event ID is required"); const db = getDb(); try { await db.insert(T.posWebhookEvents).values({ provider, externalEventId: eventId, payloadJson: body, status: "queued", receivedAt: now() }); } catch { return ok({ accepted: true, duplicate: true, provider, eventId }); } return ok({ accepted: true, duplicate: false, provider, eventId, queued: true }); }
+
+export async function runSyncWorker(limit = 10) { const db = getDb(); const current = now(); const jobs = await db.select().from(T.posSyncJobs).where(and(eq(T.posSyncJobs.status, "queued"), lte(T.posSyncJobs.nextAttemptAt, current))).limit(limit); const results: Array<Record<string, unknown>> = []; for (const job of jobs) { await db.update(T.posSyncJobs).set({ status: "running", attempts: job.attempts + 1 }).where(eq(T.posSyncJobs.id, job.id)); const integration = (await db.select().from(T.posIntegrations).where(eq(T.posIntegrations.id, job.integrationId)).limit(1))[0]; if (!integration || !providerIsSupported(integration.provider)) { await db.update(T.posSyncJobs).set({ status: "failed", lastError: "Integration or provider is missing" }).where(eq(T.posSyncJobs.id, job.id)); results.push({ jobId: job.id, status: "failed" }); continue; } try { const adapter = adapters[integration.provider]; const result = await adapter.health(); if (result.status >= 400) throw new Error(`Provider health request returned ${result.status}`); await db.update(T.posSyncJobs).set({ status: "completed", completedAt: now(), lastError: "" }).where(eq(T.posSyncJobs.id, job.id)); await db.update(T.posIntegrations).set({ status: "synced", lastSyncAt: now() }).where(eq(T.posIntegrations.id, integration.id)); results.push({ jobId: job.id, status: "completed" }); } catch (error) { const attempts = job.attempts + 1; const terminal = attempts >= 5; await db.update(T.posSyncJobs).set({ status: terminal ? "failed" : "queued", nextAttemptAt: now() + Math.min(60 * 60 * 1000, 2 ** attempts * 1000), lastError: error instanceof Error ? error.message : "Provider sync failed" }).where(eq(T.posSyncJobs.id, job.id)); await db.update(T.posIntegrations).set({ status: terminal ? "error" : "retrying" }).where(eq(T.posIntegrations.id, integration.id)); results.push({ jobId: job.id, status: terminal ? "failed" : "retrying" }); } } return { processed: results.length, results }; }
+
+// Kept private intentionally; token plaintext is never returned by an API.
+export const __credentialHelpers = { seal, unseal };

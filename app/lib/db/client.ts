@@ -83,6 +83,13 @@ CREATE INDEX IF NOT EXISTS idx_waitlist_restaurant_status ON waitlist_entries (r
 CREATE TABLE IF NOT EXISTS guest_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, guest_id INTEGER NOT NULL, note TEXT NOT NULL, created_by INTEGER, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS pos_integrations (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, provider TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'configured', config_json TEXT NOT NULL DEFAULT '{}', last_sync_at INTEGER, created_at INTEGER NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_pos_integrations_unique ON pos_integrations (restaurant_id, provider);
+CREATE TABLE IF NOT EXISTS pos_oauth_states (state TEXT PRIMARY KEY, restaurant_id INTEGER NOT NULL, provider TEXT NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS pos_credentials (id INTEGER PRIMARY KEY AUTOINCREMENT, integration_id INTEGER NOT NULL, access_token_ciphertext TEXT NOT NULL, refresh_token_ciphertext TEXT, external_merchant_id TEXT, expires_at INTEGER, updated_at INTEGER NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_pos_credentials_integration ON pos_credentials (integration_id);
+CREATE TABLE IF NOT EXISTS pos_webhook_events (id INTEGER PRIMARY KEY AUTOINCREMENT, provider TEXT NOT NULL, external_event_id TEXT NOT NULL, payload_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', received_at INTEGER NOT NULL, processed_at INTEGER);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_pos_webhook_events_unique ON pos_webhook_events (provider, external_event_id);
+CREATE TABLE IF NOT EXISTS pos_sync_jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, integration_id INTEGER NOT NULL, kind TEXT NOT NULL DEFAULT 'full', status TEXT NOT NULL DEFAULT 'queued', attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at INTEGER NOT NULL, last_error TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, completed_at INTEGER);
+CREATE INDEX IF NOT EXISTS idx_pos_sync_jobs_ready ON pos_sync_jobs (status, next_attempt_at);
 CREATE TABLE IF NOT EXISTS location_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS location_group_members (id INTEGER PRIMARY KEY AUTOINCREMENT, group_id INTEGER NOT NULL, restaurant_id INTEGER NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_location_group_member_unique ON location_group_members (group_id, restaurant_id);

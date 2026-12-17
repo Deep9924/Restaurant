@@ -1,68 +1,13 @@
 import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
 
-export const reservations = sqliteTable("reservations", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  restaurantId: integer("restaurant_id").notNull(),
-  guestName: text("guest_name").notNull(),
-  phone: text("phone"),
-  email: text("email"),
-  partySize: integer("party_size").notNull().default(2),
-  startsAt: integer("starts_at").notNull(),
-  status: text("status").notNull().default("booked"),
-  tableId: integer("table_id"),
-  notes: text("notes").notNull().default(""),
-  createdBy: integer("created_by"),
-  createdAt: integer("created_at").notNull(),
-});
-
-export const waitlistEntries = sqliteTable("waitlist_entries", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  restaurantId: integer("restaurant_id").notNull(),
-  guestName: text("guest_name").notNull(),
-  phone: text("phone"),
-  partySize: integer("party_size").notNull().default(2),
-  quotedWaitMin: integer("quoted_wait_min").notNull().default(30),
-  status: text("status").notNull().default("waiting"),
-  tableId: integer("table_id"),
-  joinedAt: integer("joined_at").notNull(),
-  seatedAt: integer("seated_at"),
-  notes: text("notes").notNull().default(""),
-});
-
-export const guestNotes = sqliteTable("guest_notes", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  restaurantId: integer("restaurant_id").notNull(),
-  guestId: integer("guest_id").notNull(),
-  note: text("note").notNull(),
-  createdBy: integer("created_by"),
-  createdAt: integer("created_at").notNull(),
-});
-
-export const posIntegrations = sqliteTable("pos_integrations", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  restaurantId: integer("restaurant_id").notNull(),
-  provider: text("provider").notNull(),
-  status: text("status").notNull().default("configured"),
-  configJson: text("config_json").notNull().default("{}"),
-  lastSyncAt: integer("last_sync_at"),
-  createdAt: integer("created_at").notNull(),
-});
-
-export const locationGroups = sqliteTable("location_groups", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  name: text("name").notNull(),
-  createdAt: integer("created_at").notNull(),
-});
-
-export const locationGroupMembers = sqliteTable("location_group_members", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  groupId: integer("group_id").notNull(),
-  restaurantId: integer("restaurant_id").notNull(),
-});
-
-export const reauthSessions = sqliteTable("reauth_sessions", {
-  token: text("token").primaryKey(),
-  staffId: integer("staff_id").notNull(),
-  createdAt: integer("created_at").notNull(),
-  expiresAt: integer("expires_at").notNull(),
-});
+export const reservations = sqliteTable("reservations", { id: integer("id").primaryKey({ autoIncrement: true }), restaurantId: integer("restaurant_id").notNull(), guestName: text("guest_name").notNull(), phone: text("phone"), email: text("email"), partySize: integer("party_size").notNull().default(2), startsAt: integer("starts_at").notNull(), status: text("status").notNull().default("booked"), tableId: integer("table_id"), notes: text("notes").notNull().default(""), createdBy: integer("created_by"), createdAt: integer("created_at").notNull() });
+export const waitlistEntries = sqliteTable("waitlist_entries", { id: integer("id").primaryKey({ autoIncrement: true }), restaurantId: integer("restaurant_id").notNull(), guestName: text("guest_name").notNull(), phone: text("phone"), partySize: integer("party_size").notNull().default(2), quotedWaitMin: integer("quoted_wait_min").notNull().default(30), status: text("status").notNull().default("waiting"), tableId: integer("table_id"), joinedAt: integer("joined_at").notNull(), seatedAt: integer("seated_at"), notes: text("notes").notNull().default("") });
+export const guestNotes = sqliteTable("guest_notes", { id: integer("id").primaryKey({ autoIncrement: true }), restaurantId: integer("restaurant_id").notNull(), guestId: integer("guest_id").notNull(), note: text("note").notNull(), createdBy: integer("created_by"), createdAt: integer("created_at").notNull() });
+export const posIntegrations = sqliteTable("pos_integrations", { id: integer("id").primaryKey({ autoIncrement: true }), restaurantId: integer("restaurant_id").notNull(), provider: text("provider").notNull(), status: text("status").notNull().default("configured"), configJson: text("config_json").notNull().default("{}"), lastSyncAt: integer("last_sync_at"), createdAt: integer("created_at").notNull() });
+export const posOauthStates = sqliteTable("pos_oauth_states", { state: text("state").primaryKey(), restaurantId: integer("restaurant_id").notNull(), provider: text("provider").notNull(), expiresAt: integer("expires_at").notNull(), usedAt: integer("used_at"), createdAt: integer("created_at").notNull() });
+export const posCredentials = sqliteTable("pos_credentials", { id: integer("id").primaryKey({ autoIncrement: true }), integrationId: integer("integration_id").notNull(), accessTokenCiphertext: text("access_token_ciphertext").notNull(), refreshTokenCiphertext: text("refresh_token_ciphertext"), externalMerchantId: text("external_merchant_id"), expiresAt: integer("expires_at"), updatedAt: integer("updated_at").notNull() });
+export const posWebhookEvents = sqliteTable("pos_webhook_events", { id: integer("id").primaryKey({ autoIncrement: true }), provider: text("provider").notNull(), externalEventId: text("external_event_id").notNull(), payloadJson: text("payload_json").notNull(), status: text("status").notNull().default("queued"), receivedAt: integer("received_at").notNull(), processedAt: integer("processed_at") });
+export const posSyncJobs = sqliteTable("pos_sync_jobs", { id: integer("id").primaryKey({ autoIncrement: true }), integrationId: integer("integration_id").notNull(), kind: text("kind").notNull().default("full"), status: text("status").notNull().default("queued"), attempts: integer("attempts").notNull().default(0), nextAttemptAt: integer("next_attempt_at").notNull(), lastError: text("last_error").notNull().default(""), createdAt: integer("created_at").notNull(), completedAt: integer("completed_at") });
+export const locationGroups = sqliteTable("location_groups", { id: integer("id").primaryKey({ autoIncrement: true }), name: text("name").notNull(), createdAt: integer("created_at").notNull() });
+export const locationGroupMembers = sqliteTable("location_group_members", { id: integer("id").primaryKey({ autoIncrement: true }), groupId: integer("group_id").notNull(), restaurantId: integer("restaurant_id").notNull() });
+export const reauthSessions = sqliteTable("reauth_sessions", { token: text("token").primaryKey(), staffId: integer("staff_id").notNull(), createdAt: integer("created_at").notNull(), expiresAt: integer("expires_at").notNull() });
