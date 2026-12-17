@@ -1,4 +1,4 @@
-import { eq, and, inArray, desc, isNull, isNotNull } from "drizzle-orm";
+import { eq, and, inArray, desc, isNull, isNotNull, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import * as T from "@/lib/db/schema";
 import { J } from "@/lib/core/json";
@@ -285,6 +285,18 @@ export async function staffAction(staff: StaffSafe, req: { headers: Headers }, b
       return fail(400, "That order is not in the kitchen");
     }
     await db.update(T.orderItems).set({ status: "done" }).where(eq(T.orderItems.id, itemId));
+    // Inventory is decremented only after the item transitions from queued to
+    // done. The status guard above makes retries idempotent; stockQty -1 means
+    // the owner intentionally chose not to track this menu item.
+    if (item.menuItemId !== null) {
+      const menuItem = (await db.select().from(T.menuItems)
+        .where(and(eq(T.menuItems.id, item.menuItemId), eq(T.menuItems.restaurantId, r.id))).limit(1))[0];
+      if (menuItem && menuItem.stockQty >= 0) {
+        await db.update(T.menuItems).set({ stockQty: sql`MAX(0, ${T.menuItems.stockQty} - ${item.qty})` })
+          .where(and(eq(T.menuItems.id, menuItem.id), eq(T.menuItems.restaurantId, r.id)));
+        await audit(r.id, actor, "inventory.stock_deduct", "menu_item", menuItem.id, `${item.qty} served from order ${item.orderId}`);
+      }
+    }
     const remaining = await db.select().from(T.orderItems).where(and(eq(T.orderItems.orderId, item.orderId), eq(T.orderItems.status, "queued"), isNotNull(T.orderItems.firedAt)));
     const allDone = !(await db.select().from(T.orderItems).where(and(eq(T.orderItems.orderId, item.orderId), inArray(T.orderItems.status, ["queued", "served"]))).limit(1)).length;
     if (!remaining.length && allDone) {
