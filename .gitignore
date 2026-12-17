@@ -6,4 +6,7 @@ mobile/.expo/
 mobile/android/
 mobile/ios/
 mobile/dist/
+app/tsconfig.tsbuildinfo
+.artifacts/
+.artifacts-*/
 .DS_Store

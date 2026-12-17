@@ -8,6 +8,7 @@ npm install
 npm run build && npm run start   # seeds itself on first request
 npm run dev                      # dev server instead of the production build
 npm run seed                     # seed explicitly (normally automatic)
+npm run reset-owner              # reset/create an owner using runtime env vars
 npm run typecheck                # tsc --noEmit
 ```
 Environment variables are documented in `.env.example` — notably
@@ -23,6 +24,19 @@ rsync -az -e "ssh -F ~/.ssh/config" .next/static ampere-a1:/home/ubuntu/tabletap
 Runs as systemd unit `tabletap` (PORT=3200, HOSTNAME=127.0.0.1 behind nginx,
 data in `~/tabletap/data`). Public: https://ontable.duckdns.org ·
 Tailscale: http://100.98.140.23:3200 (via nginx).
+
+### Production owner recovery
+
+Seed data only runs when the database is empty; it never overwrites an existing production account. To safely reset or create an owner on the deployed server, run the command from the app directory with credentials supplied only at runtime:
+
+```bash
+RESET_OWNER_EMAIL='owner@example.com' \
+RESET_OWNER_PASSWORD='use-a-new-password-here' \
+RESET_OWNER_SLUG='ember-oak' \
+npm run reset-owner
+```
+
+`RESET_OWNER_SLUG` is optional and defaults to the first restaurant. `RESET_OWNER_PIN` is optional and defaults to `1001`. The password is hashed before storage, the raw password is never written to the repository, and the operation writes an audit entry.
 
 ## Platform (scope §20)
 One deployment, many restaurants. The tenant is resolved from the Host:
