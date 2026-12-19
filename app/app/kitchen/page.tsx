@@ -28,7 +28,7 @@ export default function KitchenPage() {
   useEffect(() => { const id = setInterval(() => setTick((t) => t + 1), 1000); return () => clearInterval(id); }, []);
 
   if (!staff) return <PinLogin title="Kitchen display" onDone={(s) => { setStaff(s); load(); }} />;
-  if (!state) return <main className="min-h-screen bg-[#171210] p-4" aria-label="Loading"><SkeletonRows rows={3} dark /></main>;
+  if (!state) return <main className="min-h-dvh bg-[#171210] p-4" aria-label="Loading"><SkeletonRows rows={3} dark /></main>;
 
   const bump = async (itemId: number) => { await staffPost({ action: "bumpItem", itemId }, "Bump item"); load(); };
   const bumpAll = async (order: KdsOrder) => {
@@ -43,7 +43,7 @@ export default function KitchenPage() {
   // enforces the same rule) — the button simply isn't offered to them.
   const canVoid = staff.role !== "kitchen";
   return (
-    <main className="min-h-screen bg-[#171210] text-stone-50">
+    <main className="min-h-dvh bg-[#171210] text-stone-50">
       {state.testingMode && <TestingBanner />}
       <OfflineBanner />
       <KitchenBoard state={state} station={station} staffName={staff.name} onStation={setStation} onBump={bump} onBumpAll={bumpAll} onVoid={canVoid ? setVoidTarget : undefined} />

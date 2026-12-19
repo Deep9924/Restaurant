@@ -57,7 +57,7 @@ export default function AdminPage() {
   };
 
   if (!admin || !data) return (
-    <main className="min-h-screen bg-[#faf8f5] flex items-start justify-center px-4 pt-24">
+    <main className="min-h-dvh bg-[#faf8f5] flex items-start justify-center px-4 pt-24">
       <div className={`${cardCls} p-6 w-full max-w-sm`}>
         <h1 className="font-display text-xl">Platform admin</h1>
         <p className="text-sm text-stone-500 mt-1">TableTap operator sign-in. Not a restaurant login.</p>
@@ -78,7 +78,7 @@ export default function AdminPage() {
 
   const o = data.overview;
   return (
-    <main className="min-h-screen bg-[#faf8f5]">
+    <main className="min-h-dvh bg-[#faf8f5]">
       <div className="max-w-6xl mx-auto px-4 py-6">
         <div className="flex flex-wrap items-center gap-3">
           <div>

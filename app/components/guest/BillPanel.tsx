@@ -60,8 +60,8 @@ export function BillPanel({ state, post, onPaid, reload }: { state: GuestState; 
             </div>
             <input type="email" inputMode="email" autoComplete="email" aria-label="Email for receipt (optional)" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email for receipt (optional)" className={`${inputCls} mt-4`} />
             <div className="flex bg-stone-200/60 rounded-xl p-1 mt-4">
-              <button onClick={() => setMode("full")} className={`flex-1 min-h-10 rounded-lg text-sm transition duration-150 ${mode === "full" ? "bg-white shadow-sm font-semibold" : "text-stone-600 font-medium"}`}>Pay in full</button>
-              {state.splitAllowed && <button onClick={() => setMode("split")} className={`flex-1 min-h-10 rounded-lg text-sm transition duration-150 ${mode === "split" ? "bg-white shadow-sm font-semibold" : "text-stone-600 font-medium"}`}>Split the bill</button>}
+              <button onClick={() => setMode("full")} className={`flex-1 min-h-11 rounded-lg text-sm transition duration-150 ${mode === "full" ? "bg-white shadow-sm font-semibold" : "text-stone-600 font-medium"}`}>Pay in full</button>
+              {state.splitAllowed && <button onClick={() => setMode("split")} className={`flex-1 min-h-11 rounded-lg text-sm transition duration-150 ${mode === "split" ? "bg-white shadow-sm font-semibold" : "text-stone-600 font-medium"}`}>Split the bill</button>}
             </div>
             {mode === "full" && (
               <div className="grid gap-2 mt-4">
@@ -78,7 +78,7 @@ export function BillPanel({ state, post, onPaid, reload }: { state: GuestState; 
                 {bill.shares.map((s) => (
                   <div key={s.id} className="flex items-center justify-between gap-2 border border-stone-200 rounded-xl px-3.5 py-3 text-sm">
                     <span className="min-w-0"><span className="font-medium">{s.label}</span><span className="text-stone-500 tabular-nums"> · {money(s.amountCents)}</span></span>
-                    {s.status === "open" && <button onClick={() => pay({ shareId: s.id, method: "card", cardToken: "ok" })} className="btn-brand min-h-10 px-4 rounded-lg text-white text-sm font-medium shrink-0 transition duration-150 active:scale-[0.97]" style={{ background: state.restaurant.primaryColor }}>Pay share</button>}
+                    {s.status === "open" && <button onClick={() => pay({ shareId: s.id, method: "card", cardToken: "ok" })} className="btn-brand min-h-11 px-4 rounded-lg text-white text-sm font-medium shrink-0 transition duration-150 active:scale-[0.97]" style={{ background: state.restaurant.primaryColor }}>Pay share</button>}
                     {s.status === "paid" && <span className="inline-flex items-center gap-1 text-emerald-700 font-medium bg-emerald-50 px-2.5 py-1 rounded-full text-xs shrink-0"><Check className="w-3.5 h-3.5" />Paid</span>}
                     {s.status === "written_off" && <span className="text-stone-500 bg-stone-100 px-2.5 py-1 rounded-full text-xs shrink-0">Written off</span>}
                   </div>

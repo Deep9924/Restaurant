@@ -74,7 +74,7 @@ export function MenuTab({ state, act, ask }: { state: OwnerState; act: OwnerActF
       {state.menu.map((c) => (
         <section key={c.id} className={`${cardCls} p-5`}>
           <div className="flex items-center gap-2 mb-3"><h2 className="font-display text-base">{c.name}</h2>
-            <button onClick={() => ask({ title: `Delete the “${c.name}” category?`, description: "The category and its place on the menu are removed. This cannot be undone here.", label: "Delete category", body: { action: "deleteCategory", id: c.id } })} className="text-xs text-stone-400 underline ml-auto">delete category</button></div>
+            <button onClick={() => ask({ title: `Delete the “${c.name}” category?`, description: "The category and its place on the menu are removed. This cannot be undone here.", label: "Delete category", body: { action: "deleteCategory", id: c.id } })} className="text-xs text-stone-400 underline ml-auto min-h-11 px-2 -my-2.5 inline-flex items-center">delete category</button></div>
           <div className="grid gap-2">
             {c.items.map((i) => (
               <div key={i.id} className="flex flex-wrap items-center gap-3 text-sm border border-stone-100 rounded-xl px-3 py-2.5 transition duration-150 hover:bg-stone-50 min-w-0">
@@ -85,13 +85,13 @@ export function MenuTab({ state, act, ask }: { state: OwnerState; act: OwnerActF
                     <input autoFocus value={priceEdit.value} onChange={(e) => setPriceEdit({ id: i.id, value: e.target.value })}
                       onKeyDown={(e) => { if (e.key === "Enter") submitPrice(i); if (e.key === "Escape") setPriceEdit(null); }}
                       inputMode="decimal" aria-label={`Price for ${i.name}`}
-                      className="w-24 min-h-10 border border-stone-300 rounded-lg px-2.5 text-base tabular-nums outline-none focus:border-stone-500 focus:ring-2 focus:ring-stone-900/10" />
+                      className="w-24 min-h-11 border border-stone-300 rounded-lg px-2.5 text-base tabular-nums outline-none focus:border-stone-500 focus:ring-2 focus:ring-stone-900/10" />
                     <button onClick={() => submitPrice(i)} className={btnSmDark}>Save</button>
                     <button onClick={() => setPriceEdit(null)} className={btnSmOutline}>Cancel</button>
                   </span>
                 ) : (
                   <button onClick={() => setPriceEdit({ id: i.id, value: (i.priceCents / 100).toFixed(2) })}
-                    className="tabular-nums text-stone-600 underline decoration-dotted decoration-stone-300 underline-offset-4 px-1 py-1.5 rounded-md transition active:bg-stone-100"
+                    className="tabular-nums text-stone-600 underline decoration-dotted decoration-stone-300 underline-offset-4 px-2 min-h-11 inline-flex items-center rounded-md transition active:bg-stone-100"
                     aria-label={`Edit price of ${i.name}`} title="Tap to edit price">
                     {money(i.priceCents)}
                   </button>
@@ -100,10 +100,10 @@ export function MenuTab({ state, act, ask }: { state: OwnerState; act: OwnerActF
                 {i.isChefSpecial === 1 && <span className="text-amber-800 text-xs font-semibold bg-amber-50 ring-1 ring-amber-500/40 px-2 py-0.5 rounded-full shrink-0">Chef&apos;s special</span>}
                 {i.isNew && <span className="text-emerald-700 text-xs font-semibold bg-emerald-50 ring-1 ring-emerald-600/25 px-2 py-0.5 rounded-full shrink-0">New</span>}
                 <span className="ml-auto flex items-center gap-3 shrink-0">
-                  <span className="flex items-center gap-2 text-xs text-stone-500">
+                  <label className="flex items-center gap-2 text-xs text-stone-500 min-h-11 cursor-pointer">
                     <Switch checked={i.is86ed === 1} onCheckedChange={() => act({ action: "toggle86", id: i.id })} aria-label={`Sold out: ${i.name}`} />
                     Sold out
-                  </span>
+                  </label>
                   <button onClick={() => startEdit(i)} className={btnSmOutline}>Edit</button>
                   <button onClick={() => ask({ title: `Remove “${i.name}”?`, description: "It disappears from the menu right away. Orders already placed keep their records.", label: "Remove item", body: { action: "deleteItem", id: i.id } })} className={btnSmOutline}>Remove</button>
                 </span>
@@ -135,7 +135,7 @@ export function MenuTab({ state, act, ask }: { state: OwnerState; act: OwnerActF
           <label className="flex gap-2.5 items-center cursor-pointer"><Switch checked={form.isAlcohol} onCheckedChange={(v) => setForm({ ...form, isAlcohol: v })} aria-label="Alcohol" /> Alcohol (liquor tax applies)</label>
           <label className="flex gap-2.5 items-center cursor-pointer"><Switch checked={form.isChefSpecial} onCheckedChange={(v) => setForm({ ...form, isChefSpecial: v })} aria-label="Chef's special" /> Chef&apos;s special</label>
           <label className="flex gap-2.5 items-center">New until
-            <input type="date" value={form.newUntilDate} onChange={(e) => setForm({ ...form, newUntilDate: e.target.value })} aria-label="New until date" className="min-h-11 border border-stone-300 rounded-xl px-3 bg-white" />
+            <input type="date" value={form.newUntilDate} onChange={(e) => setForm({ ...form, newUntilDate: e.target.value })} aria-label="New until date" className="min-h-11 border border-stone-300 rounded-xl px-3 bg-white text-base" />
           </label>
         </div>
         <div className="flex gap-2 mt-3">

@@ -17,8 +17,6 @@ export default function PosPage() {
   const [cart, setCart] = useState<PosCartLine[]>([]);
   const [tableId, setTableId] = useState("");
   const [lastOrder, setLastOrder] = useState<{ id: number; totalCents: number } | null>(null);
-  const [payAmount, setPayAmount] = useState("");
-  const [tipCents, setTipCents] = useState(0);
   const [msg, setMsg] = useState("");
 
   const load = useCallback(async () => {
@@ -33,7 +31,7 @@ export default function PosPage() {
   const total = cart.reduce((a, l) => a + (flat.find((i) => i.id === l.itemId)?.priceCents ?? 0) * l.qty, 0);
 
   if (!staff) return <PinLogin title="POS counter" onDone={(s) => { setStaff(s); load(); }} />;
-  if (!state) return <main className="min-h-screen bg-stone-50 p-4" aria-label="Loading"><div className="max-w-5xl mx-auto"><SkeletonRows rows={4} /></div></main>;
+  if (!state) return <main className="min-h-dvh bg-stone-50 p-4" aria-label="Loading"><div className="max-w-5xl mx-auto"><SkeletonRows rows={4} /></div></main>;
 
   const place = async () => {
     const { ok, data, queued } = await staffPost({
@@ -48,17 +46,17 @@ export default function PosPage() {
     setLastOrder(o); setCart([]); setMsg(`Order #${o.id} sent to the kitchen.`);
     load();
   };
-  const payLast = async (method: string, amountCents?: number) => {
+  const payLast = async (method: string) => {
     if (!lastOrder) return;
-    const { ok, queued } = await staffPost({ action: amountCents && amountCents < lastOrder.totalCents ? "posSplitPay" : "posPay", orderId: lastOrder.id, method, amountCents: amountCents || undefined, tipCents, idempotencyKey: `pospay-${lastOrder.id}-${amountCents || lastOrder.totalCents}-${tipCents}` }, "POS payment");
+    const { ok, queued } = await staffPost({ action: "posPay", orderId: lastOrder.id, method, idempotencyKey: `pospay-${lastOrder.id}` }, "POS payment");
     // A queued (offline) payment is NOT a paid order yet — never announce
     // it as paid until the server has confirmed it.
     if (queued) { setMsg("Offline — payment queued and will sync when you reconnect. It is not confirmed yet."); return; }
-    if (ok) { setMsg(`Order #${lastOrder.id} payment recorded by ${method === "cash" ? "cash" : "card (simulated)"}.`); setPayAmount(""); setTipCents(0); if (!amountCents || amountCents >= lastOrder.totalCents) setLastOrder(null); }
+    if (ok) { setMsg(`Order #${lastOrder.id} paid by ${method === "cash" ? "cash" : "card (simulated)"}. Receipt printed (simulated).`); setLastOrder(null); }
   };
 
   return (
-    <main className="min-h-screen bg-stone-50">
+    <main className="min-h-dvh bg-stone-50">
       <OfflineBanner />
       {state.testingMode && <TestingBanner />}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200 px-4 py-2.5 flex items-center gap-3">
@@ -71,7 +69,7 @@ export default function PosPage() {
         <PosMenuGrid menu={state.menu} cart={cart}
           onAdd={(i) => setCart((prev) => { const ex = prev.find((l) => l.itemId === i.id); return ex ? prev.map((l) => l.itemId === i.id ? { ...l, qty: l.qty + 1 } : l) : [...prev, { itemId: i.id, qty: 1 }]; })} />
         <PosCartPanel cart={cart} flat={flat} floor={state.floor} tableId={tableId} total={total} lastOrder={lastOrder}
-          onTable={setTableId} onCart={setCart} onPlace={place} onPayLast={payLast} payAmount={payAmount} onPayAmount={setPayAmount} tipCents={tipCents} onTip={setTipCents} />
+          onTable={setTableId} onCart={setCart} onPlace={place} onPayLast={payLast} />
       </div>
     </main>
   );

@@ -93,7 +93,7 @@ export default function GuestPage() {
   const brand = state?.restaurant.primaryColor ?? "#b3401e";
 
   if (err) return (
-    <main className="min-h-screen flex items-center justify-center p-6">
+    <main className="min-h-dvh flex items-center justify-center p-6">
       <div className={`${cardCls} p-6 max-w-sm w-full text-center animate-rise`}>
         <h1 className="font-display text-2xl mb-2">Table not found</h1>
         <p className="text-sm text-stone-500">{err}</p>
@@ -101,7 +101,7 @@ export default function GuestPage() {
     </main>
   );
   if (!state) return (
-    <main className="max-w-md mx-auto min-h-screen" aria-label="Loading">
+    <main className="max-w-md mx-auto min-h-dvh" aria-label="Loading">
       <div className="skeleton h-52 w-full !rounded-none" />
       <div className="px-4 -mt-6 relative"><div className="skeleton h-24 w-full" /></div>
       <div className="px-4 mt-5 grid gap-3"><div className="skeleton h-28 w-full" /><div className="skeleton h-28 w-full" /><div className="skeleton h-28 w-full" /></div>
@@ -186,7 +186,7 @@ export default function GuestPage() {
   const editingItem = editingLine ? itemById.get(editingLine.itemId) ?? null : null;
 
   return (
-    <main data-preset={r.themePreset ?? "classic"} className={`max-w-md mx-auto min-h-screen bg-[#faf8f5] ${view === "menu" && cart.length > 0 ? "pb-28" : "pb-16"}`}>
+    <main data-preset={r.themePreset ?? "classic"} className={`max-w-md sm:max-w-2xl lg:max-w-5xl mx-auto min-h-dvh bg-[#faf8f5] ${view === "menu" && cart.length > 0 ? "pb-28" : "pb-16"}`}>
       <MenuHero restaurant={r} tableLabel={state.tableLabel} sessionOpen={sessionOpen} msg={msg} />
       <GuestNav view={view} dueCents={state.bill?.dueCents ?? 0} onView={setView} onCallWaiter={callWaiter} />
 
@@ -196,13 +196,13 @@ export default function GuestPage() {
             <MenuSearch scopeParam={`t=${token}`} onPick={(id) => { const it = itemById.get(id); if (it) setDetail(it); }} />
           )}
           <CategoryRail menu={state.menu} activeCat={activeCat} brand={brand} onSelect={setActiveCat} />
-          <MenuSections menu={state.menu} canOrder={sessionOpen}
+          <MenuSections menu={state.menu} canOrder={sessionOpen} wide
             inCartQty={inCartQty} plainKeyFor={plainKeyFor} onOpen={setDetail}
             onQuickQty={(item, key, qty) => quickQty(item, key, qty)} />
           {state.menu.map((c) => (
             <section key={c.id} id={`cat-${c.id}`} className="px-4 mt-6 scroll-mt-20">
               <h2 className="font-display text-[22px] leading-tight mb-3">{c.name}</h2>
-              <div className="grid gap-3">
+              <div className="grid gap-3 sm:grid-cols-2">
                 {c.items.map((item) => (
                   <DishCard key={item.id} item={item} canOrder={sessionOpen}
                     inCartQty={inCartQty(item.id)} plainLineKey={plainKeyFor(item)}
@@ -232,6 +232,8 @@ export default function GuestPage() {
       )}
       {r.assistantEnabled && (
         <AssistantChat restaurantName={r.name} brand={brand} scopeParam={`t=${token}`}
+          raised={view === "menu" && cart.length > 0} raisedLg={view === "menu" && cart.length > 0}
+          persistKey={`guest-${token}-${state.session?.id ?? "none"}`} clearOnKeyChange
           onPick={(id) => { const it = itemById.get(id); if (it) setDetail(it); }} />
       )}
 

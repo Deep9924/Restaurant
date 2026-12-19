@@ -5,15 +5,17 @@ import { money } from "@/components/shared/format";
 /* Compact one-line cart bar: count + total + the single next step.
    The full line list, steppers and the name field live in the review
    sheet this bar opens. */
-export function CartBar({ cartCount, cartTotal, brand, onReview, subLabel }: {
+export function CartBar({ cartCount, cartTotal, brand, onReview, subLabel, wide }: {
   cartCount: number; cartTotal: number; brand: string; onReview: () => void;
   /** Defaults to the dine-in wording; the website flow passes its own
       (there, tax is calculated in the review sheet, not on a table bill). */
   subLabel?: string;
+  /** Website ordering sits in a wider column than the guest table page. */
+  wide?: boolean;
 }) {
   return (
     <div className="fixed bottom-0 left-0 right-0 z-40 animate-rise">
-      <div className="max-w-md mx-auto px-3" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
+      <div className={`${wide ? "max-w-3xl" : "max-w-md sm:max-w-2xl lg:max-w-5xl"} mx-auto px-3`} style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
         <button onClick={onReview}
           className="btn-brand w-full bg-stone-900 text-white rounded-2xl pl-5 pr-2.5 py-2.5 shadow-[0_-4px_24px_rgba(28,25,23,0.25)] flex items-center gap-3 text-left transition duration-150 active:scale-[0.99]">
           <span className="flex-1 min-w-0">

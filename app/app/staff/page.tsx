@@ -48,7 +48,7 @@ export default function StaffPage() {
   }, [state]);
 
   if (!staff) return <PinLogin title="Staff tablet" onDone={(s) => { setStaff(s); load(); }} />;
-  if (!state) return <main className="min-h-screen bg-stone-50 p-4" aria-label="Loading"><div className="max-w-5xl mx-auto"><SkeletonRows rows={4} /></div></main>;
+  if (!state) return <main className="min-h-dvh bg-stone-50 p-4" aria-label="Loading"><div className="max-w-5xl mx-auto"><SkeletonRows rows={4} /></div></main>;
 
   const act = async (body: Record<string, unknown>, label: string) => {
     const { ok, data, queued } = await staffPost(body, label);
@@ -60,7 +60,7 @@ export default function StaffPage() {
   };
 
   return (
-    <main className="min-h-screen bg-stone-50">
+    <main className="min-h-dvh bg-stone-50">
       <OfflineBanner />
       {state.testingMode && <TestingBanner />}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200 px-4 py-2.5 flex items-center gap-3">

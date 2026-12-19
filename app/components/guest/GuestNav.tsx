@@ -12,7 +12,7 @@ export function GuestNav({ view, dueCents, onView, onCallWaiter }: {
     <div className="flex items-center gap-2 px-4 mt-4">
       <nav className="flex flex-1 bg-stone-200/60 rounded-xl p-1" aria-label="Views">
         {(["menu", "orders", "bill"] as const).map((v) => (
-          <button key={v} onClick={() => onView(v)} className={`flex-1 min-h-10 px-2 rounded-lg text-sm transition duration-150 active:scale-[0.97] ${view === v ? "bg-white shadow-sm font-semibold text-stone-900" : "text-stone-600 font-medium"}`}>
+          <button key={v} onClick={() => onView(v)} className={`flex-1 min-h-11 px-1.5 rounded-lg text-[13px] min-[400px]:text-sm whitespace-nowrap transition duration-150 active:scale-[0.97] ${view === v ? "bg-white shadow-sm font-semibold text-stone-900" : "text-stone-600 font-medium"}`}>
             {v === "menu" ? "Menu" : v === "orders" ? "Table orders" : <>Bill & pay{dueCents ? <span className="tabular-nums font-semibold"> · {money(dueCents)}</span> : ""}</>}
           </button>
         ))}

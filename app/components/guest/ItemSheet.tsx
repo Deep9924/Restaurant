@@ -106,7 +106,7 @@ export function ItemSheet({ item, brand, canOrder, initial, onClose, onAdd, onSa
                     const on = chips.includes(chip);
                     return (
                       <button key={chip} aria-pressed={on} onClick={() => setChips(on ? chips.filter((c) => c !== chip) : [...chips, chip])}
-                        className={`min-h-9 px-3.5 rounded-full border text-[13px] font-medium transition duration-150 active:scale-[0.97] ${on ? "bg-stone-900 text-white border-stone-900" : "bg-white border-stone-300 text-stone-700"}`}>{chip}</button>
+                        className={`min-h-11 px-3.5 rounded-full border text-[13px] font-medium transition duration-150 active:scale-[0.97] ${on ? "bg-stone-900 text-white border-stone-900" : "bg-white border-stone-300 text-stone-700"}`}>{chip}</button>
                     );
                   })}
                 </div>

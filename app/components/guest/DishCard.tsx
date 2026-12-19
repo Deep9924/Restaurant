@@ -42,7 +42,7 @@ export function DishCard({ item, canOrder, inCartQty, plainLineKey, onOpen, onQu
               {item.promo && <span className="text-[11px] font-semibold bg-red-50 text-red-700 ring-1 ring-red-600/25 px-2 py-0.5 rounded-full">{item.promo.name}</span>}
               {item.isChefSpecial === 1 && <span className="text-[11px] font-semibold bg-amber-50 text-amber-800 ring-1 ring-amber-500/40 px-2 py-0.5 rounded-full">Chef&apos;s special</span>}
               {item.isNew && <span className="text-[11px] font-semibold bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/25 px-2 py-0.5 rounded-full">New</span>}
-              {item.tags.map((t) => <span key={t} className="text-[11px] font-medium bg-stone-100 text-stone-600 px-2 py-0.5 rounded-full capitalize">{t}</span>)}
+              {item.tags.filter((t) => !(item.isNew && t.toLowerCase() === "new")).map((t) => <span key={t} className="text-[11px] font-medium bg-stone-100 text-stone-600 px-2 py-0.5 rounded-full capitalize">{t}</span>)}
               {item.spiceLevel > 0 && <span className="text-[11px] font-medium bg-red-50 text-red-700 px-2 py-0.5 rounded-full">{item.spiceLevel > 1 ? "Extra spicy" : "Spicy"}</span>}
             </span>
           )}

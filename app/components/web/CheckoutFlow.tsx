@@ -178,7 +178,7 @@ export function CheckoutFlow(props: {
                         ? <img src={item.photoUrl} alt="" className="w-14 h-14 rounded-xl object-cover shrink-0" loading="lazy" />
                         : <span className="w-14 h-14 rounded-xl bg-stone-200/60 shrink-0" aria-hidden />}
                       <div className="flex-1 min-w-0">
-                        <button type="button" onClick={() => p.onEdit(l)} className="block w-full text-left rounded-lg transition active:bg-stone-200/40" aria-label={`Edit ${l.name}`}>
+                        <button type="button" onClick={() => p.onEdit(l)} className="block w-full text-left rounded-lg transition active:bg-stone-200/40 min-h-11 py-1 -my-1" aria-label={`Edit ${l.name}`}>
                           <span className="flex items-baseline justify-between gap-3">
                             <span className="font-semibold text-[15px] truncate">{l.name}</span>
                             <span className="font-semibold tabular-nums whitespace-nowrap" data-line-total>{money(l.unitCents * l.qty)}</span>

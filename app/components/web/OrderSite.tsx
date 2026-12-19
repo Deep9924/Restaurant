@@ -286,13 +286,13 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
   };
 
   if (!view) return (
-    <main className={embed ? "w-full min-h-screen" : "max-w-3xl lg:max-w-6xl mx-auto min-h-screen"} aria-label="Loading">
+    <main className={embed ? "w-full min-h-dvh" : "max-w-3xl lg:max-w-6xl mx-auto min-h-dvh"} aria-label="Loading">
       <div className="skeleton h-48 w-full !rounded-none" />
       <div className="px-4 mt-5 grid gap-3"><div className="skeleton h-28 w-full" /><div className="skeleton h-28 w-full" /></div>
     </main>
   );
   if (view.suspended) return (
-    <main className="min-h-screen bg-[#faf8f5] flex items-center justify-center p-6">
+    <main className="min-h-dvh bg-[#faf8f5] flex items-center justify-center p-6">
       <div className="text-center max-w-sm">
         <h1 className="font-display text-[26px] leading-tight">{view.restaurant.name}</h1>
         <p className="text-stone-500 mt-2">This restaurant is currently closed. Please check back soon.</p>
@@ -348,7 +348,7 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
 
   return (
     <main data-preset={preset.id} style={{ fontFamily: preset.fontBody }}
-      className={`${embed ? "w-full" : "max-w-3xl lg:max-w-6xl mx-auto"} min-h-screen bg-[#faf8f5] ${!placed && cart.length > 0 ? (embed ? "pb-28" : "pb-28 lg:pb-16") : "pb-16"}`}>
+      className={`${embed ? "w-full" : "max-w-3xl lg:max-w-6xl mx-auto"} min-h-dvh bg-[#faf8f5] ${!placed && cart.length > 0 ? (embed ? "pb-28" : "pb-28 lg:pb-16") : "pb-16"}`}>
       {/* Website chrome (skipped in the embed variant — the host site
           already has its own header; the widget is menu + order only). */}
       {!embed && (
@@ -409,9 +409,7 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
                 treatment as the guest screen's main controls. */}
             <div className="px-4 mt-4">
               <OrderTypeCard mode={mode} onMode={setMode}
-                address={address} onAddressChange={typeAddress} onPickAddress={pickAddress}
-                geo={r.geo} localityHint={r.address?.split(",")[1]?.trim()} restaurantAddress={r.address}
-                fee={fee} feeCents={deliveryFeeCents} />
+                fee={fee} feeCents={deliveryFeeCents} hasAddress={address.trim().length >= 4} />
             </div>
 
             {view.menu.reduce((a, c) => a + c.items.length, 0) >= MENU_SEARCH_MIN_ITEMS && (
@@ -440,6 +438,7 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
             <aside className="hidden lg:block pr-4" aria-label="Your order">
               <div className="sticky top-6 mt-4">
                 <CartPanel cart={cart} cartTotal={cartTotal} name={name} nameError={nameError} brand={brand}
+                  checkoutMode
                   onName={(v) => { setName(v); if (v.trim()) setNameError(false); }}
                   onQty={setLineQty}
                   onEdit={(line) => setEditingLine(line)}
@@ -462,11 +461,11 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
 
       {!placed && !checkout && cart.length > 0 && (
         embed ? (
-          <CartBar cartCount={cartCount} cartTotal={cartTotal} brand={brand} subLabel="Tax calculated at checkout"
+          <CartBar cartCount={cartCount} cartTotal={cartTotal} brand={brand} subLabel="Tax calculated at checkout" wide
             onReview={() => setCheckout(true)} />
         ) : (
           <div className="lg:hidden">
-            <CartBar cartCount={cartCount} cartTotal={cartTotal} brand={brand} subLabel="Tax calculated at checkout"
+            <CartBar cartCount={cartCount} cartTotal={cartTotal} brand={brand} subLabel="Tax calculated at checkout" wide
               onReview={() => setCheckout(true)} />
           </div>
         )

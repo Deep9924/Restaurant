@@ -67,8 +67,8 @@ export function SettingsTab({ state, act, setMsg }: { state: OwnerState; act: Ow
           <input value={f.coverUrl} onChange={(e) => setF({ ...f, coverUrl: e.target.value })} placeholder="Cover photo URL" aria-label="Cover photo URL" className={`${inp} sm:col-span-2`} />
           <input value={f.logoUrl} onChange={(e) => setF({ ...f, logoUrl: e.target.value })} placeholder="Logo URL (square works best)" aria-label="Logo URL" className={`${inp} sm:col-span-2`} />
           <input value={f.reviewUrl} onChange={(e) => setF({ ...f, reviewUrl: e.target.value })} placeholder="Google review link" aria-label="Google review link" className={`${inp} sm:col-span-2`} />
-          <label>Primary colour<input type="color" value={f.primaryColor} onChange={(e) => setF({ ...f, primaryColor: e.target.value })} className="ml-2 align-middle" /></label>
-          <label>Accent colour<input type="color" value={f.accentColor} onChange={(e) => setF({ ...f, accentColor: e.target.value })} className="ml-2 align-middle" /></label>
+          <label>Primary colour<input type="color" value={f.primaryColor} onChange={(e) => setF({ ...f, primaryColor: e.target.value })} className="ml-2 align-middle h-11 w-14 cursor-pointer" /></label>
+          <label>Accent colour<input type="color" value={f.accentColor} onChange={(e) => setF({ ...f, accentColor: e.target.value })} className="ml-2 align-middle h-11 w-14 cursor-pointer" /></label>
         </div>
         {brandColourProblem(f.primaryColor)
           ? <p className="text-xs text-red-700 mt-2">{brandColourProblem(f.primaryColor)} Pick a deeper shade — white button text has to stay readable.</p>
@@ -168,9 +168,9 @@ export function SettingsTab({ state, act, setMsg }: { state: OwnerState; act: Ow
         <h2 className="font-display text-base mb-3">Delivery (website orders)</h2>
         <p className="text-xs text-stone-400 mb-2">Courier quotes are simulated in this phase — no live DoorDash, Uber or Skip account is connected.</p>
         <div className="grid gap-2.5">
-          <div className="flex flex-wrap items-center gap-2.5"><Switch checked={d.driveOn} onCheckedChange={(v) => setD({ ...d, driveOn: v })} aria-label="DoorDash Drive on or off" /><span>DoorDash Drive — flat fee $</span><input value={d.driveFee} onChange={(e) => setD({ ...d, driveFee: e.target.value })} className="border border-stone-300 rounded-lg px-2 py-1.5 w-20 text-base" /><span>per delivery</span></div>
+          <div className="flex flex-wrap items-center gap-2.5"><Switch checked={d.driveOn} onCheckedChange={(v) => setD({ ...d, driveOn: v })} aria-label="DoorDash Drive on or off" /><span>DoorDash Drive — flat fee $</span><input value={d.driveFee} onChange={(e) => setD({ ...d, driveFee: e.target.value })} className="border border-stone-300 rounded-lg px-2 min-h-11 w-20 text-base" /><span>per delivery</span></div>
           <div className="flex flex-wrap items-center gap-2.5"><Switch checked={d.uberOn} onCheckedChange={(v) => setD({ ...d, uberOn: v })} aria-label="Uber Direct on or off" /><span>Uber Direct — priced by distance</span></div>
-          <div className="flex flex-wrap items-center gap-2.5"><Switch checked={d.skipOn} onCheckedChange={(v) => setD({ ...d, skipOn: v })} aria-label="SkipGo on or off" /><span>SkipGo — flat fee $</span><input value={d.skipFee} onChange={(e) => setD({ ...d, skipFee: e.target.value })} className="border border-stone-300 rounded-lg px-2 py-1.5 w-20 text-base" /><span>per delivery</span></div>
+          <div className="flex flex-wrap items-center gap-2.5"><Switch checked={d.skipOn} onCheckedChange={(v) => setD({ ...d, skipOn: v })} aria-label="SkipGo on or off" /><span>SkipGo — flat fee $</span><input value={d.skipFee} onChange={(e) => setD({ ...d, skipFee: e.target.value })} className="border border-stone-300 rounded-lg px-2 min-h-11 w-20 text-base" /><span>per delivery</span></div>
           <div className="grid grid-cols-3 gap-2 mt-1">
             <label>Choose courier by
               <Select value={d.routingMode} onValueChange={(v) => setD({ ...d, routingMode: v })}>
@@ -193,7 +193,7 @@ export function SettingsTab({ state, act, setMsg }: { state: OwnerState; act: Ow
           {d.feeMode === "flat" && (
             <div className="flex flex-wrap items-center gap-2">
               <span>Guest pays a flat $</span>
-              <input value={d.flatFee} onChange={(e) => setD({ ...d, flatFee: e.target.value })} className="border border-stone-300 rounded-lg px-2 py-1.5 w-20 text-base" aria-label="Flat delivery fee in dollars" />
+              <input value={d.flatFee} onChange={(e) => setD({ ...d, flatFee: e.target.value })} className="border border-stone-300 rounded-lg px-2 min-h-11 w-20 text-base" aria-label="Flat delivery fee in dollars" />
               <span>per delivery — we cover anything above it, and keep the difference when the courier costs less.</span>
             </div>
           )}
@@ -201,7 +201,7 @@ export function SettingsTab({ state, act, setMsg }: { state: OwnerState; act: Ow
           {d.feeMode !== "absorb" && (
             <div className="flex flex-wrap items-center gap-2">
               <span>Free delivery on orders over $</span>
-              <input value={d.freeOver} onChange={(e) => setD({ ...d, freeOver: e.target.value })} placeholder="off" className="border border-stone-300 rounded-lg px-2 py-1.5 w-20 text-base" aria-label="Free delivery over this subtotal, blank for off" />
+              <input value={d.freeOver} onChange={(e) => setD({ ...d, freeOver: e.target.value })} placeholder="off" className="border border-stone-300 rounded-lg px-2 min-h-11 w-20 text-base" aria-label="Free delivery over this subtotal, blank for off" />
               <span className="text-stone-400 text-xs">Leave blank to turn this off.</span>
             </div>
           )}

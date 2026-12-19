@@ -6,7 +6,7 @@
 export const btnDark = "inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-xl bg-stone-900 text-white text-sm font-medium transition duration-150 hover:bg-stone-800 active:bg-stone-700 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100";
 export const btnOutline = "inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-xl bg-white border border-stone-300 text-sm font-medium text-stone-800 transition duration-150 hover:border-stone-400 active:bg-stone-100 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100";
 export const btnDanger = "inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-xl bg-red-700 text-white text-sm font-medium transition duration-150 hover:bg-red-800 active:bg-red-900 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100";
-export const btnSm = "inline-flex items-center justify-center gap-1.5 min-h-10 px-3 rounded-lg text-sm font-medium transition duration-150 active:scale-[0.97] disabled:opacity-40 disabled:active:scale-100";
+export const btnSm = "inline-flex items-center justify-center gap-1.5 min-h-11 px-3 rounded-lg text-sm font-medium transition duration-150 active:scale-[0.97] disabled:opacity-40 disabled:active:scale-100";
 export const btnSmDark = `${btnSm} bg-stone-900 text-white hover:bg-stone-800 active:bg-stone-700`;
 export const btnSmOutline = `${btnSm} bg-white border border-stone-300 text-stone-800 hover:border-stone-400 active:bg-stone-100`;
 export const btnSmGhost = `${btnSm} text-stone-500 hover:text-stone-800 hover:bg-stone-100 active:bg-stone-200`;

@@ -615,8 +615,8 @@ export default function AssistantChat({ restaurantName, brand, scopeParam, onPic
           <div className="relative flex items-center gap-2 px-3.5 py-2.5 text-white shrink-0" style={{ background: brand }}>
             <MessageCircle size={16} />
             <p className="font-semibold text-[13px] flex-1">Ask {restaurantName}</p>
-            <button onClick={() => { setMenuView((v) => (v ? null : "main")); setConfirmEnd(false); }} className="min-h-9 min-w-9 flex items-center justify-center rounded-full active:bg-white/20" aria-label="Chat options" aria-expanded={menuView !== null}><MoreVertical size={17} /></button>
-            <button onClick={() => { if (endView) finishEndScreen(endView === "thanks"); else setOpen(false); }} className="min-h-9 min-w-9 flex items-center justify-center rounded-full active:bg-white/20" aria-label="Close assistant"><X size={17} /></button>
+            <button onClick={() => { setMenuView((v) => (v ? null : "main")); setConfirmEnd(false); }} className="min-h-11 min-w-11 -my-1 flex items-center justify-center rounded-full active:bg-white/20" aria-label="Chat options" aria-expanded={menuView !== null}><MoreVertical size={17} /></button>
+            <button onClick={() => { if (endView) finishEndScreen(endView === "thanks"); else setOpen(false); }} className="min-h-11 min-w-11 -my-1 flex items-center justify-center rounded-full active:bg-white/20" aria-label="Close assistant"><X size={17} /></button>
             {menuView && (
               <>
                 <button className="absolute left-0 right-0 top-full h-[100dvh] cursor-default" aria-hidden="true" tabIndex={-1} onClick={() => setMenuView(null)} />
@@ -738,7 +738,7 @@ export default function AssistantChat({ restaurantName, brand, scopeParam, onPic
                       assistant message: a quiet "regenerate" for a
                       good answer, a clearer action for a failure. */}
                   {m.role === "assistant" && !busy && !m.checkin && !m.closing && i === msgs.length - 1 && (
-                    <button onClick={() => retry(i)} className={`mt-1 inline-flex items-center gap-1 min-h-8 px-1 -ml-1 text-xs active:text-stone-800 ${m.failed ? "text-stone-600 font-medium" : "text-stone-400"}`} aria-label="Try again">
+                    <button onClick={() => retry(i)} className={`inline-flex items-center gap-1 min-h-11 px-2 -ml-2 -my-2 text-xs active:text-stone-800 ${m.failed ? "text-stone-600 font-medium" : "text-stone-400"}`} aria-label="Try again">
                       <RotateCcw size={12} /> Try again
                     </button>
                   )}
@@ -782,7 +782,7 @@ export default function AssistantChat({ restaurantName, brand, scopeParam, onPic
                 <div className="flex items-center gap-2">
                   <HandPlatter size={16} className="text-stone-500" />
                   <p className="text-sm font-semibold flex-1">Talk to staff</p>
-                  <button type="button" onClick={() => setStaffOpen(false)} className="min-h-9 min-w-9 flex items-center justify-center rounded-full text-stone-500 active:bg-stone-200/70" aria-label="Close staff panel"><X size={16} /></button>
+                  <button type="button" onClick={() => setStaffOpen(false)} className="min-h-11 min-w-11 -my-1 flex items-center justify-center rounded-full text-stone-500 active:bg-stone-200/70" aria-label="Close staff panel"><X size={16} /></button>
                 </div>
                 {dineIn ? (
                   staffState?.called ? (

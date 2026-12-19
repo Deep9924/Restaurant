@@ -44,14 +44,14 @@ export default function OwnerPage() {
     return data;
   };
 
-  if (authed === null) return <main className="min-h-screen bg-stone-50 p-4" aria-label="Loading"><div className="max-w-5xl mx-auto"><SkeletonRows rows={3} /></div></main>;
+  if (authed === null) return <main className="min-h-dvh bg-stone-50 p-4" aria-label="Loading"><div className="max-w-5xl mx-auto"><SkeletonRows rows={3} /></div></main>;
   if (!authed) return <OwnerLogin onDone={() => { setAuthed(true); load(); }} />;
-  if (!state) return <main className="min-h-screen bg-stone-50 p-4" aria-label="Loading"><div className="max-w-5xl mx-auto"><SkeletonRows rows={3} /></div></main>;
+  if (!state) return <main className="min-h-dvh bg-stone-50 p-4" aria-label="Loading"><div className="max-w-5xl mx-auto"><SkeletonRows rows={3} /></div></main>;
   const r = state.restaurant;
   const doneCount = setupDoneCount(state);
 
   return (
-    <main className="min-h-screen bg-stone-50">
+    <main className="min-h-dvh bg-stone-50">
       <Tabs value={tab} onValueChange={setTab}>
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200 px-4 py-2.5 flex flex-wrap items-center gap-2">
         <h1 className="font-display text-xl mr-1">{r.name} <span className="text-stone-400 text-[15px]">· Owner</span></h1>

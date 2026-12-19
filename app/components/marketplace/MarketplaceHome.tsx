@@ -106,7 +106,7 @@ export default function MarketplaceHome() {
   const searching = q.trim().length > 0;
 
   return (
-    <main className="min-h-screen bg-[#faf8f5]">
+    <main className="min-h-dvh bg-[#faf8f5]">
       <header className="bg-white border-b border-stone-200">
         <div className="max-w-5xl mx-auto px-4 py-3 flex items-center gap-2.5">
           <span className="w-8 h-8 rounded-lg bg-[#b3401e] text-white flex items-center justify-center font-display shrink-0" aria-hidden>T</span>

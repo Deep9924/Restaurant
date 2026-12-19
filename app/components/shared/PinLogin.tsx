@@ -44,7 +44,7 @@ export function PinLogin({ title, onDone }: { title: string; onDone: (staff: { n
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#f3efe9] p-4">
+    <div className="min-h-dvh flex items-center justify-center bg-[#f3efe9] p-4">
       <div className={`${cardCls} shadow-[0_8px_24px_rgba(28,25,23,0.08)] p-5 sm:p-6 w-full max-w-xs animate-rise`}>
         <div className="w-9 h-9 rounded-xl bg-[#b3401e] text-white flex items-center justify-center font-display text-base mb-3">E</div>
         <h1 className="font-display text-xl mb-1">{title}</h1>
@@ -60,7 +60,7 @@ export function PinLogin({ title, onDone }: { title: string; onDone: (staff: { n
               ))}
             </div>
             {err && <p className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mt-3">{err}</p>}
-            <a href="/owner" className="block text-center text-[13px] text-stone-500 underline underline-offset-2 mt-4">Owner sign in</a>
+            <a href="/owner" className="block text-center text-[13px] text-stone-500 underline underline-offset-2 mt-1.5 py-2.5">Owner sign in</a>
           </>
         )}
         {!testing.on && device?.paired && (

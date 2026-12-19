@@ -14,7 +14,7 @@ export function OwnerLogin({ onDone }: { onDone: () => void }) {
     onDone();
   };
   return (
-    <main className="min-h-screen flex items-center justify-center bg-[#f3efe9] p-4">
+    <main className="min-h-dvh flex items-center justify-center bg-[#f3efe9] p-4">
       <div className={`${cardCls} shadow-[0_8px_24px_rgba(28,25,23,0.08)] p-5 sm:p-6 w-full max-w-sm animate-rise`}>
         <div className="w-9 h-9 rounded-xl bg-[#b3401e] text-white flex items-center justify-center font-display text-base mb-3">E</div>
         <h1 className="font-display text-xl mb-1">Owner sign in</h1>
