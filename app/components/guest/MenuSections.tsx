@@ -7,10 +7,13 @@ import type { MenuCategory, MenuItem } from "@/lib/client/types";
 // "Today's specials" (an active promotion), "Chef's specials" (the flag),
 // "New" (the flag, until its date passes). A dish here still appears in its
 // normal category below; sections render only when non-empty.
-export function MenuSections({ menu, canOrder, wide = false, inCartQty, plainKeyFor, onOpen, onQuickQty }: {
+export function MenuSections({ menu, canOrder, wide = false, xl3 = false, inCartQty, plainKeyFor, onOpen, onQuickQty }: {
   menu: MenuCategory[];
   canOrder: boolean;
   wide?: boolean;
+  /** Guest table menu at xl has no cart rail, so its sections can
+      run three columns; website ordering keeps two beside the cart. */
+  xl3?: boolean;
   inCartQty: (itemId: number) => number;
   plainKeyFor: (item: MenuItem) => string | null;
   onOpen: (item: MenuItem) => void;
@@ -26,9 +29,9 @@ export function MenuSections({ menu, canOrder, wide = false, inCartQty, plainKey
   return (
     <>
       {sections.map((s) => (
-        <section key={s.id} id={`sec-${s.id}`} className="px-4 mt-6 scroll-mt-20" aria-label={s.title}>
+        <section key={s.id} id={`sec-${s.id}`} className="px-4 lg:px-6 mt-6 lg:mt-8 scroll-mt-20" aria-label={s.title}>
           <h2 className="font-display text-[22px] leading-tight mb-3">{s.title}</h2>
-          <div className={`grid gap-3 ${wide ? "sm:grid-cols-2" : ""}`}>
+          <div className={`grid gap-3 lg:gap-4 ${wide ? "sm:grid-cols-2" : ""} ${xl3 ? "xl:grid-cols-3" : ""}`}>
             {s.items.map((item) => (
               <DishCard key={`${s.id}-${item.id}`} item={item} canOrder={canOrder}
                 inCartQty={inCartQty(item.id)} plainLineKey={plainKeyFor(item)}

@@ -16,7 +16,7 @@ export function PromoteTab({ state, act, ask }: { state: OwnerState; act: OwnerA
   const promo = state.promotion;
   const listed = state.restaurant.listed === 1;
   return (
-    <div className="grid gap-4 max-w-3xl text-sm">
+    <div className="grid gap-4 max-w-5xl text-sm">
       <section className={`${cardCls} p-5`}>
         <h2 className="font-display text-base mb-2 flex items-center gap-2">
           <Star className="w-5 h-5 text-amber-500" fill="currentColor" /> Featured on the marketplace

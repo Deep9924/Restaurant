@@ -286,7 +286,7 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
   };
 
   if (!view) return (
-    <main className={embed ? "w-full min-h-dvh" : "max-w-3xl lg:max-w-6xl mx-auto min-h-dvh"} aria-label="Loading">
+    <main className={embed ? "w-full min-h-dvh" : "max-w-3xl lg:max-w-[1440px] mx-auto min-h-dvh"} aria-label="Loading">
       <div className="skeleton h-48 w-full !rounded-none" />
       <div className="px-4 mt-5 grid gap-3"><div className="skeleton h-28 w-full" /><div className="skeleton h-28 w-full" /></div>
     </main>
@@ -315,6 +315,15 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
      muted on the right. The site header no longer repeats the address
      and the hero no longer repeats the name block. */
   const os = openState(r.hours ?? {}, r.timezone ?? "America/Regina");
+  // Desktop left rail (xl+): the auto-surfaced sections first, then
+  // every category — the DoorDash/Square store-page pattern. Below xl
+  // the sticky horizontal CategoryRail does this job instead.
+  const allItems = view.menu.flatMap((c) => c.items);
+  const railSections = [
+    { id: "sec-specials", label: "Today's specials", show: allItems.some((i) => i.promo) },
+    { id: "sec-chef", label: "Chef's specials", show: allItems.some((i) => i.isChefSpecial === 1) },
+    { id: "sec-new", label: "New", show: allItems.some((i) => i.isNew) },
+  ].filter((s) => s.show);
   const heroInfo = (
     <div className={`${cardCls} shadow-[0_8px_24px_rgba(28,25,23,0.10)] px-4 py-2.5`}>
       <div className="flex items-center gap-3">
@@ -331,10 +340,10 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
             <span className="text-sm font-medium">Ordering open</span>
           </span>
         )}
-        <span className="ml-auto min-w-0 truncate text-xs text-stone-500">{r.address}</span>
+        <span className="ml-auto lg:ml-6 min-w-0 truncate text-xs text-stone-500">{r.address}</span>
       </div>
       {os.hasHours && hoursOpen && (
-        <ul className="mt-1 border-t border-stone-100 pt-2 pb-1 grid gap-1">
+        <ul className="mt-1 border-t border-stone-100 pt-2 pb-1 grid gap-1 lg:grid-cols-2 lg:gap-x-12">
           {WEEKDAYS.map((d, i) => (
             <li key={d} className={`flex items-baseline justify-between text-[13px] ${i === os.todayIdx ? "font-semibold text-stone-900" : "text-stone-500"}`}>
               <span>{d}{i === os.todayIdx && <span className="ml-1.5 text-[11px] font-semibold uppercase tracking-wide" style={{ color: brand }}>Today</span>}</span>
@@ -348,12 +357,12 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
 
   return (
     <main data-preset={preset.id} style={{ fontFamily: preset.fontBody }}
-      className={`${embed ? "w-full" : "max-w-3xl lg:max-w-6xl mx-auto"} min-h-dvh bg-[#faf8f5] ${!placed && cart.length > 0 ? (embed ? "pb-28" : "pb-28 lg:pb-16") : "pb-16"}`}>
+      className={`${embed ? "w-full" : "max-w-3xl lg:max-w-[1440px] mx-auto"} min-h-dvh bg-[#faf8f5] ${!placed && cart.length > 0 ? (embed ? "pb-28" : "pb-28 lg:pb-16") : "pb-16"}`}>
       {/* Website chrome (skipped in the embed variant — the host site
           already has its own header; the widget is menu + order only). */}
       {!embed && (
         <header className="bg-white border-b border-stone-200">
-          <div className="max-w-3xl lg:max-w-6xl mx-auto px-4 py-3 flex items-center gap-3">
+          <div className="max-w-3xl lg:max-w-[1440px] mx-auto px-4 lg:px-6 py-3 flex items-center gap-3">
             {r.logoUrl
               ? <img src={r.logoUrl} alt="" className="w-9 h-9 rounded-lg object-cover shrink-0" />
               : (
@@ -390,7 +399,7 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
       <MenuHero restaurant={heroRestaurant} tableLabel="Pickup & delivery" sessionOpen msg="" infoCard={heroInfo} />
 
       {placed ? (
-        <div className="max-w-3xl mx-auto w-full">
+        <div className="max-w-3xl lg:max-w-4xl mx-auto w-full">
           {order ? (
             <OrderStatusPanel order={order} brand={brand} restaurantAddress={r.address}
               paying={paying} payError={payError} onPay={payOrder} onNewOrder={newOrder} />
@@ -403,11 +412,30 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
            order lives in a sticky panel beside it — the standard
            ordering-site layout. Below lg (and in embeds) it's the
            single column with the cart bar + review sheet. */
-        <div className={embed ? "" : "lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6 lg:items-stretch"}>
+        <div className={embed ? "" : "lg:grid lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[208px_minmax(0,1fr)_380px] lg:gap-6 xl:gap-8 lg:items-stretch"}>
+          {!embed && (
+            <aside className="hidden xl:block pl-6" aria-label="Menu categories">
+              <nav className="sticky top-6 mt-4 grid gap-0.5">
+                <span className="text-xs font-semibold uppercase tracking-wide text-stone-400 px-3 pb-2">Menu</span>
+                {railSections.map((s) => (
+                  <a key={s.id} href={`#${s.id}`}
+                    className="flex items-center min-h-11 px-3 rounded-lg text-sm font-medium text-stone-700 transition duration-150 hover:bg-stone-900/5">{s.label}</a>
+                ))}
+                {view.menu.map((c) => {
+                  const active = (activeCat ?? view.menu[0]?.id) === c.id;
+                  return (
+                    <a key={c.id} href={`#cat-${c.id}`} onClick={() => setActiveCat(c.id)} aria-current={active ? "true" : undefined}
+                      className={`flex items-center min-h-11 px-3 rounded-lg text-sm transition duration-150 ${active ? "font-semibold text-white" : "font-medium text-stone-700 hover:bg-stone-900/5"}`}
+                      style={active ? { background: brand } : undefined}>{c.name}</a>
+                  );
+                })}
+              </nav>
+            </aside>
+          )}
           <div className="min-w-0">
             {/* Order type at the TOP, directly under the hero — same
                 treatment as the guest screen's main controls. */}
-            <div className="px-4 mt-4">
+            <div className="px-4 lg:px-6 mt-4">
               <OrderTypeCard mode={mode} onMode={setMode}
                 fee={fee} feeCents={deliveryFeeCents} hasAddress={address.trim().length >= 4} />
             </div>
@@ -415,14 +443,14 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
             {view.menu.reduce((a, c) => a + c.items.length, 0) >= MENU_SEARCH_MIN_ITEMS && (
               <MenuSearch scopeParam={tenantSlug ? `s=${tenantSlug}` : ""} onPick={(id) => { const it = itemById.get(id); if (it) setDetail(it); }} />
             )}
-            <CategoryRail menu={view.menu} activeCat={activeCat} brand={brand} onSelect={setActiveCat} />
+            <div className={embed ? "" : "xl:hidden"}><CategoryRail menu={view.menu} activeCat={activeCat} brand={brand} onSelect={setActiveCat} /></div>
             <MenuSections menu={view.menu} canOrder wide
               inCartQty={inCartQty} plainKeyFor={plainKeyFor} onOpen={setDetail}
               onQuickQty={(item, key, qty) => quickQty(item, key, qty)} />
             {view.menu.map((c) => (
-              <section key={c.id} id={`cat-${c.id}`} className="px-4 mt-6 scroll-mt-20">
+              <section key={c.id} id={`cat-${c.id}`} className="px-4 lg:px-6 mt-6 lg:mt-8 scroll-mt-20">
                 <h2 className="font-display text-[22px] leading-tight mb-3">{c.name}</h2>
-                <div className="grid sm:grid-cols-2 gap-3">
+                <div className="grid sm:grid-cols-2 gap-3 lg:gap-4">
                   {c.items.map((item) => (
                     <DishCard key={item.id} item={item} canOrder
                       inCartQty={inCartQty(item.id)} plainLineKey={plainKeyFor(item)}
@@ -435,7 +463,7 @@ export default function OrderSite({ tenantSlug, embed = false }: { tenantSlug?: 
           </div>
 
           {!embed && (
-            <aside className="hidden lg:block pr-4" aria-label="Your order">
+            <aside className="hidden lg:block pr-4 lg:pr-6" aria-label="Your order">
               <div className="sticky top-6 mt-4">
                 <CartPanel cart={cart} cartTotal={cartTotal} name={name} nameError={nameError} brand={brand}
                   checkoutMode

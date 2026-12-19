@@ -186,7 +186,7 @@ export default function GuestPage() {
   const editingItem = editingLine ? itemById.get(editingLine.itemId) ?? null : null;
 
   return (
-    <main data-preset={r.themePreset ?? "classic"} className={`max-w-md sm:max-w-2xl lg:max-w-5xl mx-auto min-h-dvh bg-[#faf8f5] ${view === "menu" && cart.length > 0 ? "pb-28" : "pb-16"}`}>
+    <main data-preset={r.themePreset ?? "classic"} className={`max-w-md sm:max-w-2xl lg:max-w-6xl xl:max-w-[1280px] mx-auto min-h-dvh bg-[#faf8f5] ${view === "menu" && cart.length > 0 ? "pb-28" : "pb-16"}`}>
       <MenuHero restaurant={r} tableLabel={state.tableLabel} sessionOpen={sessionOpen} msg={msg} />
       <GuestNav view={view} dueCents={state.bill?.dueCents ?? 0} onView={setView} onCallWaiter={callWaiter} />
 
@@ -196,13 +196,13 @@ export default function GuestPage() {
             <MenuSearch scopeParam={`t=${token}`} onPick={(id) => { const it = itemById.get(id); if (it) setDetail(it); }} />
           )}
           <CategoryRail menu={state.menu} activeCat={activeCat} brand={brand} onSelect={setActiveCat} />
-          <MenuSections menu={state.menu} canOrder={sessionOpen} wide
+          <MenuSections menu={state.menu} canOrder={sessionOpen} wide xl3
             inCartQty={inCartQty} plainKeyFor={plainKeyFor} onOpen={setDetail}
             onQuickQty={(item, key, qty) => quickQty(item, key, qty)} />
           {state.menu.map((c) => (
-            <section key={c.id} id={`cat-${c.id}`} className="px-4 mt-6 scroll-mt-20">
+            <section key={c.id} id={`cat-${c.id}`} className="px-4 lg:px-6 mt-6 lg:mt-8 scroll-mt-20">
               <h2 className="font-display text-[22px] leading-tight mb-3">{c.name}</h2>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 lg:gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {c.items.map((item) => (
                   <DishCard key={item.id} item={item} canOrder={sessionOpen}
                     inCartQty={inCartQty(item.id)} plainLineKey={plainKeyFor(item)}

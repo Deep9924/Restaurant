@@ -70,7 +70,7 @@ export function MenuTab({ state, act, ask }: { state: OwnerState; act: OwnerActF
   };
 
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-4 xl:grid-cols-2 items-start">
       {state.menu.map((c) => (
         <section key={c.id} className={`${cardCls} p-5`}>
           <div className="flex items-center gap-2 mb-3"><h2 className="font-display text-base">{c.name}</h2>
@@ -117,12 +117,12 @@ export function MenuTab({ state, act, ask }: { state: OwnerState; act: OwnerActF
           </div>
         </section>
       ))}
-      <section className={`${cardCls} p-5 text-sm`}>
+      <section className={`${cardCls} p-5 text-sm xl:col-span-2`}>
         <h2 className="font-display text-base mb-3">{editingId ? `Edit item — ${form.name}` : "Add an item"}</h2>
-        <div className="grid sm:grid-cols-2 gap-2">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
           <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Name" aria-label="Item name" className={inputCls} />
           <input value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} placeholder="Price e.g. 12.50" aria-label="Price in dollars" inputMode="decimal" className={inputCls} />
-          <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Description" aria-label="Description" className={`${inputCls} sm:col-span-2`} />
+          <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Description" aria-label="Description" className={`${inputCls} sm:col-span-2 lg:col-span-2`} />
           <input value={form.photoUrl} onChange={(e) => setForm({ ...form, photoUrl: e.target.value })} placeholder="Photo URL" aria-label="Photo URL" className={`${inputCls} sm:col-span-2`} />
           <Select value={form.categoryId || undefined} onValueChange={(v) => setForm({ ...form, categoryId: v })}>
             <SelectTrigger aria-label="Category"><SelectValue placeholder="Category…" /></SelectTrigger>

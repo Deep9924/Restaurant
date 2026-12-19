@@ -30,7 +30,7 @@ export function BillPanel({ state, post, onPaid, reload }: { state: GuestState; 
     reload();
   };
   return (
-    <section className="px-4 mt-5">
+    <section className="px-4 lg:px-6 mt-5 lg:max-w-2xl lg:mx-auto w-full">
       <div className={`${cardCls} p-5`}>
         <div className="flex items-baseline justify-between mb-3">
           <h2 className="font-display text-[22px]">Bill</h2>

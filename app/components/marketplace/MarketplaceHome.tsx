@@ -104,11 +104,12 @@ export default function MarketplaceHome() {
   }, []);
 
   const searching = q.trim().length > 0;
+  const cuisines = [...new Set((data?.restaurants ?? []).map((c) => c.cuisine).filter(Boolean))];
 
   return (
     <main className="min-h-dvh bg-[#faf8f5]">
-      <header className="bg-white border-b border-stone-200">
-        <div className="max-w-5xl mx-auto px-4 py-3 flex items-center gap-2.5">
+      <header className="bg-white/95 backdrop-blur border-b border-stone-200 sticky top-0 z-40">
+        <div className="max-w-[1440px] mx-auto px-4 lg:px-8 py-3 flex items-center gap-2.5">
           <span className="w-8 h-8 rounded-lg bg-[#b3401e] text-white flex items-center justify-center font-display shrink-0" aria-hidden>T</span>
           <div>
             <div className="font-display text-base leading-tight">TableTap</div>
@@ -118,13 +119,13 @@ export default function MarketplaceHome() {
         </div>
       </header>
 
-      <div className="max-w-5xl mx-auto px-4">
-        <div className="pt-7 pb-1 text-center">
-          <h1 className="font-display text-2xl sm:text-[28px] leading-tight">What are you craving?</h1>
+      <div className="max-w-[1440px] mx-auto px-4 lg:px-8">
+        <div className="pt-7 lg:pt-12 pb-1 text-center lg:text-left">
+          <h1 className="font-display text-2xl sm:text-[28px] lg:text-4xl leading-tight">What are you craving?</h1>
           <p className="text-stone-500 mt-1 text-sm">Search a restaurant, a cuisine, or a dish.</p>
         </div>
 
-        <div className="max-w-xl mx-auto mt-4">
+        <div className="max-w-xl mx-auto lg:mx-0 lg:max-w-2xl mt-4 lg:mt-6">
           <SuggestBox<MarketSuggestion>
             placeholder="Try “burger”, “coffee”, or a place you love"
             ariaLabel="Search restaurants and dishes"
@@ -154,60 +155,71 @@ export default function MarketplaceHome() {
           />
         </div>
 
+        {data && cuisines.length > 0 && (
+          <div className="mt-4 flex flex-wrap gap-2 justify-center lg:justify-start" aria-label="Browse by cuisine">
+            <button type="button" onClick={() => setQ("")} aria-pressed={!searching}
+              className={`min-h-11 px-4 rounded-lg text-sm font-medium border transition duration-150 ${!searching ? "bg-stone-900 text-white border-stone-900" : "bg-white text-stone-700 border-stone-200"}`}>All</button>
+            {cuisines.map((cuisine) => (
+              <button key={cuisine} type="button" onClick={() => setQ(cuisine)} aria-pressed={q.trim() === cuisine}
+                className={`min-h-11 px-4 rounded-lg text-sm font-medium border transition duration-150 ${q.trim() === cuisine ? "bg-stone-900 text-white border-stone-900" : "bg-white text-stone-700 border-stone-200"}`}>{cuisine}</button>
+            ))}
+          </div>
+        )}
+
         {!data ? (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-8" aria-label="Loading">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 lg:gap-5 mt-8 lg:mt-12" aria-label="Loading">
             <div className="skeleton h-56 w-full" /><div className="skeleton h-56 w-full" /><div className="skeleton h-56 w-full" />
           </div>
         ) : (
           <>
             {searching && data.dishResults.length > 0 && (
-              <section className="mt-8" aria-label="Dishes">
-                <h2 className="font-display text-lg mb-3">Serving “{q.trim()}”</h2>
-                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <section className="mt-8 lg:mt-12" aria-label="Dishes">
+                <h2 className="font-display text-lg lg:text-xl mb-3 lg:mb-4">Serving “{q.trim()}”</h2>
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 lg:gap-5">
                   {data.dishResults.map((d) => <DishCard key={`${d.slug}-${d.name}`} d={d} />)}
                 </div>
               </section>
             )}
 
             {!searching && data.featured.length > 0 && (
-              <section className="mt-8" aria-label="Featured restaurants">
-                <h2 className="font-display text-lg mb-3">Featured</h2>
-                <div className="flex gap-4 overflow-x-auto no-scrollbar snap-x pb-1 -mx-4 px-4">
+              <section className="mt-8 lg:mt-12" aria-label="Featured restaurants">
+                <h2 className="font-display text-lg lg:text-xl mb-3 lg:mb-4">Featured</h2>
+                <div className="flex lg:grid lg:grid-cols-3 xl:grid-cols-4 gap-4 lg:gap-5 overflow-x-auto lg:overflow-visible no-scrollbar snap-x pb-1 -mx-4 px-4 lg:mx-0 lg:px-0">
                   {data.featured.map((c) => (
-                    <div key={c.slug} className="w-72 shrink-0 snap-start"><RestaurantCard c={c} /></div>
+                    <div key={c.slug} className="w-72 lg:w-auto shrink-0 snap-start"><RestaurantCard c={c} /></div>
                   ))}
                 </div>
               </section>
             )}
 
             {!searching && data.specials.length > 0 && (
-              <section className="mt-8" aria-label="Today's specials">
-                <h2 className="font-display text-lg mb-3">Today&apos;s specials</h2>
-                <div className="flex gap-4 overflow-x-auto no-scrollbar snap-x pb-1 -mx-4 px-4">
+              <section className="mt-8 lg:mt-12" aria-label="Today's specials">
+                <h2 className="font-display text-lg lg:text-xl mb-3 lg:mb-4">Today&apos;s specials</h2>
+                <div className="flex lg:grid lg:grid-cols-3 xl:grid-cols-4 gap-4 lg:gap-5 overflow-x-auto lg:overflow-visible no-scrollbar snap-x pb-1 -mx-4 px-4 lg:mx-0 lg:px-0">
                   {data.specials.map((d) => (
-                    <div key={`${d.slug}-${d.name}`} className="w-60 shrink-0 snap-start"><DishCard d={d} /></div>
+                    <div key={`${d.slug}-${d.name}`} className="w-60 lg:w-auto shrink-0 snap-start"><DishCard d={d} /></div>
                   ))}
                 </div>
               </section>
             )}
 
-            <section className="mt-8 pb-16" aria-label="Restaurants">
-              <h2 className="font-display text-lg mb-3">{searching ? "Restaurants" : "All restaurants"}</h2>
+            <section className="mt-8 lg:mt-12 pb-16" aria-label="Restaurants">
+              <h2 className="font-display text-lg lg:text-xl mb-3 lg:mb-4">{searching ? "Restaurants" : "All restaurants"}</h2>
               {data.restaurants.length === 0 ? (
                 <p className="text-stone-500 text-[15px] bg-white border border-stone-200/70 rounded-2xl p-5">
                   Nothing matches “{q.trim()}” yet. Try a dish name, a cuisine, or a restaurant name.
                 </p>
               ) : (
-                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 lg:gap-5">
                   {data.restaurants.map((c) => <RestaurantCard key={c.slug} c={c} />)}
                 </div>
               )}
             </section>
 
-            <p className="pb-4 text-center text-xs text-stone-400 flex items-center justify-center gap-1">
+            <p className="pb-4 text-center lg:text-left text-xs text-stone-400 flex items-center justify-center lg:justify-start gap-1">
               <MapPin className="w-3.5 h-3.5" /> Regina, Saskatchewan · More cities as restaurants join
             </p>
-            <nav className="pb-10 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-stone-400" aria-label="Restaurant screens">
+            <nav className="pb-10 flex flex-wrap justify-center lg:justify-start gap-x-4 gap-y-1 text-xs text-stone-400" aria-label="Restaurant screens">
               <a href="/staff" className="underline underline-offset-2 inline-flex items-center min-h-11 px-1">Staff</a>
               <a href="/kitchen" className="underline underline-offset-2 inline-flex items-center min-h-11 px-1">Kitchen</a>
               <a href="/pos" className="underline underline-offset-2 inline-flex items-center min-h-11 px-1">POS</a>

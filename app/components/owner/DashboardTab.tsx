@@ -11,6 +11,8 @@ export function DashboardTab({ state }: { state: OwnerState }) {
           <div key={k} className={`${cardCls} p-4`}><div className={sectionTitleCls}>{k}</div><div className="text-[28px] leading-tight font-semibold mt-1.5 tabular-nums">{v}</div></div>
         ))}
       </div>
+      <div className="grid gap-4 xl:grid-cols-2 items-start">
+      <div className="grid gap-4">
       <div className={`${cardCls} p-5 text-sm`}>
         <h2 className={`${sectionTitleCls} mb-2`}>Orders by type today</h2>
         {Object.entries(state.report.byKind).length === 0 && <p className="text-stone-500">No orders yet today.</p>}
@@ -29,12 +31,14 @@ export function DashboardTab({ state }: { state: OwnerState }) {
           </div>
         </div>
       )}
+      </div>
       <div className={`${cardCls} p-5 text-sm`}>
         <h2 className={`${sectionTitleCls} mb-2`}>Recent activity</h2>
         {state.audit.length === 0 && <p className="text-stone-500">Nothing yet.</p>}
         <div className="divide-y divide-stone-100">
           {state.audit.map((a) => <div key={a.id} className="flex gap-2 py-2 text-stone-600"><span className="font-medium text-stone-800 shrink-0">{a.actor}</span><span className="shrink-0">{a.action}</span><span className="text-stone-400 truncate min-w-0 flex-1">{a.detail}</span></div>)}
         </div>
+      </div>
       </div>
     </div>
   );

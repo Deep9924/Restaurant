@@ -13,7 +13,7 @@ export function OrderTracker({ orders, photoById, brand, onCall, onReorder, canO
   canOrder?: boolean;
 }) {
   return (
-    <section className="px-4 mt-5 grid gap-4">
+    <section className="px-4 lg:px-6 mt-5 grid gap-4 lg:grid-cols-2 lg:items-start">
       {orders.length === 0 && (
         <div className={`${cardCls} p-6 text-center`}>
           <div className="mx-auto w-12 h-12 rounded-full bg-[#f3efe9] text-stone-400 flex items-center justify-center mb-3"><Receipt className="w-6 h-6" /></div>

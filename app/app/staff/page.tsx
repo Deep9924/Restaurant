@@ -76,7 +76,7 @@ export default function StaffPage() {
 
       {/* Mobile order: calls → approvals → floor → table panel → redeem.
           Desktop: panel + redeem sit in the right column. */}
-      <div className="grid md:grid-cols-[1fr_340px] lg:grid-cols-[1fr_380px] gap-4 p-4 items-start">
+      <div className="grid md:grid-cols-[1fr_340px] lg:grid-cols-[1fr_380px] gap-4 p-4 lg:p-5 items-start">
         <div>
           <WaiterCalls calls={state.calls} act={act} />
           <PendingOrders orders={state.pendingOrders} act={act} onBlock={setBlockTarget} />

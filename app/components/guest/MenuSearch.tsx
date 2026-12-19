@@ -23,7 +23,7 @@ export function MenuSearch({ scopeParam, onPick }: {
   }, [scopeParam]);
 
   return (
-    <div className="px-4 mt-4">
+    <div className="px-4 lg:px-6 mt-4">
       <SuggestBox<DishSuggestion>
         placeholder="Search the menu"
         ariaLabel="Search the menu"

@@ -11,7 +11,7 @@ export function DonePanel({ restaurant: r, post, reward, setReward }: {
 }) {
   const brand = r.primaryColor;
   return (
-    <section className="px-4 mt-5">
+    <section className="px-4 lg:px-6 mt-5 lg:max-w-2xl lg:mx-auto w-full">
       <div className={`${cardCls} p-6 text-center`}>
         <div className="mx-auto w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mb-3"><Check className="w-7 h-7" /></div>
         <h2 className="font-display text-xl mb-1">Thank you</h2>

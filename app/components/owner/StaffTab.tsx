@@ -8,9 +8,9 @@ import type { OwnerActFn } from "@/components/owner/types";
 export function StaffTab({ state, act, ask }: { state: OwnerState; act: OwnerActFn; ask: AskFn }) {
   const [form, setForm] = useState({ name: "", role: "server", pin: "" });
   return (
-    <div className="bg-white border border-stone-200 rounded-xl p-4 max-w-2xl text-sm min-w-0">
+    <div className="bg-white border border-stone-200 rounded-xl p-4 lg:p-5 max-w-4xl text-sm min-w-0">
       <h2 className="font-display text-base mb-3">Staff & PINs</h2>
-      <div className="grid gap-2">
+      <div className="grid gap-2 xl:grid-cols-2">
         {state.staff.map((s) => (
           <div key={s.id} className="flex items-center gap-2 border border-stone-100 rounded-xl px-3 py-2.5 min-w-0">
             <span className="font-medium shrink-0">{s.name}</span><span className="text-stone-500 capitalize shrink-0">{s.role}</span>

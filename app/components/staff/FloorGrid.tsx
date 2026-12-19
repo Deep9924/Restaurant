@@ -49,7 +49,7 @@ export function FloorGrid({ floor, selectedId, combineSel, combineMode, onSelect
         sections.map((sec) => (
           <section key={sec} className="mb-5">
             <h2 className={`${sectionTitleCls} mb-2.5`}>{sec}</h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
               {floor.filter((f) => f.section === sec).map((f) => (
                 <TableCard key={f.primaryTableId} entry={f} selected={selectedId === f.primaryTableId}
                   inCombine={combineSel.includes(f.primaryTableId)} combineMode={combineMode}

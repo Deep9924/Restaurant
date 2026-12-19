@@ -56,9 +56,11 @@ export function SettingsTab({ state, act, setMsg }: { state: OwnerState; act: Ow
   };
   const inp = inputCls;
   return (
-    <div className="grid gap-4 max-w-3xl text-sm">
-      <section className={`${cardCls} p-5`}>
+    <div className="grid gap-4 xl:grid-cols-2 items-start text-sm">
+      <section className={`${cardCls} p-5 xl:col-span-2`}>
         <h2 className="font-display text-base mb-3">Business & branding</h2>
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] items-start">
+        <div>
         <div className="grid sm:grid-cols-2 gap-2">
           <input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Restaurant name" aria-label="Restaurant name" className={inp} />
           <input value={f.tagline} onChange={(e) => setF({ ...f, tagline: e.target.value })} placeholder="Tagline" aria-label="Tagline" className={inp} />
@@ -75,7 +77,8 @@ export function SettingsTab({ state, act, setMsg }: { state: OwnerState; act: Ow
           : contrastRatio(f.primaryColor, f.accentColor) < 1.6 && f.accentColor
             ? <p className="text-xs text-amber-700 mt-2">Heads up: your primary and accent colours are very close — chips and highlights that pair them may be hard to tell apart.</p>
             : null}
-        <div className="grid sm:grid-cols-2 gap-2 mt-3">
+        </div>
+        <div className="grid gap-3">
           <label className="min-w-0">Design preset
             <Select value={f.themePreset} onValueChange={(v) => setF({ ...f, themePreset: v })}>
               <SelectTrigger aria-label="Design preset"><SelectValue /></SelectTrigger>
@@ -88,6 +91,7 @@ export function SettingsTab({ state, act, setMsg }: { state: OwnerState; act: Ow
             <ThemePreview name={f.name} tagline={f.tagline} coverUrl={f.coverUrl} primaryColor={f.primaryColor} preset={f.themePreset}
               dishes={state.menu.flatMap((c) => c.items).slice(0, 2).map((i) => ({ name: i.name, priceCents: i.priceCents }))} />
           </div>
+        </div>
         </div>
       </section>
       <section className={`${cardCls} p-5`}>
@@ -217,7 +221,7 @@ export function SettingsTab({ state, act, setMsg }: { state: OwnerState; act: Ow
           ) : null}
         </div>
       </section>
-      <button onClick={save} className={`${btnDark} min-h-12 px-6 justify-self-start`}>Save settings</button>
+      <button onClick={save} className={`${btnDark} min-h-12 px-6 justify-self-start xl:col-span-2`}>Save settings</button>
     </div>
   );
 }

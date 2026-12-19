@@ -79,7 +79,7 @@ export default function AdminPage() {
   const o = data.overview;
   return (
     <main className="min-h-dvh bg-[#faf8f5]">
-      <div className="max-w-6xl mx-auto px-4 py-6">
+      <div className="max-w-[1440px] mx-auto px-4 lg:px-8 py-6 lg:py-8">
         <div className="flex flex-wrap items-center gap-3">
           <div>
             <h1 className="font-display text-xl leading-tight">Platform console</h1>

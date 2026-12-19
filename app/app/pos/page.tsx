@@ -65,7 +65,7 @@ export default function PosPage() {
         <a href="/staff" className={`ml-auto ${btnSmOutline}`}>Floor</a>
       </header>
       {msg && <p className="mx-4 mt-3 text-sm bg-stone-100 border border-stone-200 rounded-xl px-3.5 py-2.5 animate-rise">{msg}</p>}
-      <div className="grid lg:grid-cols-[1fr_340px] gap-4 p-4 items-start">
+      <div className="grid lg:grid-cols-[1fr_380px] gap-4 p-4 lg:p-5 items-start">
         <PosMenuGrid menu={state.menu} cart={cart}
           onAdd={(i) => setCart((prev) => { const ex = prev.find((l) => l.itemId === i.id); return ex ? prev.map((l) => l.itemId === i.id ? { ...l, qty: l.qty + 1 } : l) : [...prev, { itemId: i.id, qty: 1 }]; })} />
         <PosCartPanel cart={cart} flat={flat} floor={state.floor} tableId={tableId} total={total} lastOrder={lastOrder}

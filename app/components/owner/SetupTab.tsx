@@ -26,10 +26,10 @@ const STEP_TAB: Record<string, string> = {
 
 export function SetupTab({ state, act, onGo }: { state: OwnerState; act: OwnerActFn; onGo: (tab: string) => void }) {
   return (
-    <div className={`${cardCls} p-5 max-w-2xl`}>
+    <div className={`${cardCls} p-5 max-w-4xl`}>
       <h2 className="font-display text-lg mb-1">Setup checklist</h2>
       <p className="text-sm text-stone-500 mb-4">Steps tick themselves off as you complete them — use Go to jump straight to the right place. Payments and Go live are confirmed by you.</p>
-      <div className="grid gap-2">
+      <div className="grid gap-2 xl:grid-cols-2">
         {SETUP_STEPS.map(([key, label], i) => (
           <div key={key} className={`flex items-center gap-3 text-sm border rounded-xl px-3.5 py-3 ${state.setup[key] ? "border-emerald-200 bg-emerald-50/50" : "border-stone-200"}`}>
             <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold shrink-0 ${state.setup[key] ? "bg-emerald-600 text-white" : "bg-stone-100 text-stone-400"}`}>{state.setup[key] ? <IconCheck className="w-3.5 h-3.5" /> : i + 1}</span>

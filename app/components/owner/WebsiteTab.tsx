@@ -33,7 +33,7 @@ export function WebsiteTab({ state, act }: { state: OwnerState; act: OwnerActFn 
   );
 
   return (
-    <div className="grid gap-4 max-w-3xl text-sm">
+    <div className="grid gap-4 xl:grid-cols-2 items-start text-sm">
       <section className={`${cardCls} p-5`}>
         <h2 className="font-display text-base mb-3">Your ordering addresses</h2>
         <div className="grid gap-2">

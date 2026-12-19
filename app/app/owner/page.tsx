@@ -52,18 +52,22 @@ export default function OwnerPage() {
 
   return (
     <main className="min-h-dvh bg-stone-50">
-      <Tabs value={tab} onValueChange={setTab}>
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200 px-4 py-2.5 flex flex-wrap items-center gap-2">
-        <h1 className="font-display text-xl mr-1">{r.name} <span className="text-stone-400 text-[15px]">· Owner</span></h1>
-        <TabsList className="overflow-x-auto no-scrollbar max-w-full" aria-label="Owner sections">
+      {/* Desktop: the dashboard-standard left sidebar (brand, vertical
+          nav, setup progress pinned to the bottom) with content beside
+          it. Below lg it collapses to the sticky top bar + tab strip. */}
+      <Tabs value={tab} onValueChange={setTab} className="lg:grid lg:grid-cols-[248px_minmax(0,1fr)] lg:items-start">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200 px-4 py-2.5 flex flex-wrap items-center gap-2 lg:h-dvh lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-4 lg:border-b-0 lg:border-r lg:px-4 lg:py-5 lg:overflow-y-auto">
+        <h1 className="font-display text-xl mr-1 lg:mr-0 lg:px-2">{r.name} <span className="text-stone-400 text-[15px]">· Owner</span></h1>
+        <TabsList className="overflow-x-auto no-scrollbar max-w-full lg:flex-col lg:items-stretch lg:overflow-visible lg:bg-transparent lg:p-0 lg:gap-0.5" aria-label="Owner sections">
           {["dashboard", "menu", "promotions", "tables", "settings", "website", "promote", "staff", "screens", "chats", "setup"].map((t) => (
-            <TabsTrigger key={t} value={t} className="shrink-0 min-h-11 px-3.5">{t === "tables" ? "Tables & QR" : t === "website" ? "Website & embed" : t === "promote" ? "Promote" : t === "chats" ? "Chats" : t}</TabsTrigger>
+            <TabsTrigger key={t} value={t} className="shrink-0 min-h-11 px-3.5 lg:w-full lg:justify-start lg:data-[state=active]:bg-stone-900 lg:data-[state=active]:text-white lg:data-[state=active]:shadow-none">{t === "tables" ? "Tables & QR" : t === "website" ? "Website & embed" : t === "promote" ? "Promote" : t === "chats" ? "Chats" : t}</TabsTrigger>
           ))}
         </TabsList>
-        <span className="ml-auto text-sm text-stone-500 tabular-nums">Setup: {doneCount} of 10 done</span>
+        <span className="ml-auto text-sm text-stone-500 tabular-nums lg:ml-0 lg:mt-auto lg:px-2">Setup: {doneCount} of 10 done</span>
       </header>
-      {msg && <p className="mx-4 mt-3 text-sm bg-red-50 border border-red-200 text-red-800 rounded-xl px-3.5 py-2.5 animate-rise">{msg}</p>}
-      <div className="p-4 max-w-6xl mx-auto w-full min-w-0">
+      <div className="min-w-0">
+      {msg && <p className="mx-4 lg:mx-8 mt-3 lg:mt-6 text-sm bg-red-50 border border-red-200 text-red-800 rounded-xl px-3.5 py-2.5 animate-rise">{msg}</p>}
+      <div className="p-4 lg:p-8 max-w-6xl lg:max-w-[1440px] mx-auto lg:mx-0 w-full min-w-0">
         <TabsContent value="dashboard"><DashboardTab state={state} /></TabsContent>
         <TabsContent value="menu"><MenuTab state={state} act={act} ask={ask} /></TabsContent>
         <TabsContent value="promotions"><PromotionsTab state={state} act={act} ask={ask} /></TabsContent>
@@ -75,6 +79,7 @@ export default function OwnerPage() {
         <TabsContent value="screens"><ScreensTab state={state} act={act} ask={ask} /></TabsContent>
         <TabsContent value="chats"><ChatsTab act={act} /></TabsContent>
         <TabsContent value="setup"><SetupTab state={state} act={act} onGo={setTab} /></TabsContent>
+      </div>
       </div>
       </Tabs>
       <ConfirmDialog

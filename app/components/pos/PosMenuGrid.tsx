@@ -13,7 +13,7 @@ export function PosMenuGrid({ menu, cart, onAdd }: {
       {menu.map((c) => (
         <section key={c.id}>
           <h2 className={`${sectionTitleCls} mb-2.5`}>{c.name}</h2>
-          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2.5">
             {c.items.map((i) => {
               const inCart = cart.find((l) => l.itemId === i.id)?.qty ?? 0;
               return (

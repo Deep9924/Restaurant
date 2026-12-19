@@ -21,11 +21,11 @@ export function DishCard({ item, canOrder, inCartQty, plainLineKey, onOpen, onQu
   const soldOut = item.is86ed === 1;
   const hasOptions = item.modifierGroups.length > 0;
   return (
-    <div className={`${cardCls} flex flex-col p-3 w-full transition duration-150 ${soldOut ? "" : "active:bg-stone-50"}`}>
+    <div className={`${cardCls} flex flex-col p-3 lg:p-4 w-full transition duration-150 ${soldOut ? "" : "active:bg-stone-50"}`}>
       <button onClick={() => !soldOut && onOpen(item)} className="flex gap-3.5 flex-1 min-w-0 w-full text-left" aria-label={item.name}>
         {item.photoUrl && (
           <span className="relative shrink-0">
-            <img src={item.photoUrl} alt={item.name} loading="lazy" width={104} height={104} className={`w-[104px] h-[104px] aspect-square rounded-xl object-cover ${soldOut ? "grayscale" : ""}`} />
+            <img src={item.photoUrl} alt={item.name} loading="lazy" width={104} height={104} className={`w-[104px] h-[104px] lg:w-[120px] lg:h-[120px] aspect-square rounded-xl object-cover ${soldOut ? "grayscale" : ""}`} />
             {soldOut && <span className="absolute inset-0 flex items-center justify-center"><span className="bg-stone-900/85 text-white text-[11px] font-semibold px-2 py-1 rounded-md">Sold out</span></span>}
           </span>
         )}

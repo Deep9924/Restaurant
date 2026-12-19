@@ -163,9 +163,9 @@ export function CheckoutFlow(props: {
   );
 
   return (
-    <div className="max-w-3xl lg:max-w-6xl mx-auto w-full px-4 sm:px-5 pb-32 lg:pb-16">
+    <div className="max-w-3xl lg:max-w-[1200px] mx-auto w-full px-4 sm:px-5 lg:px-6 pb-32 lg:pb-16">
       {header}
-      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-12 lg:items-start mt-2">
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-16 lg:items-start mt-2">
         <div className="min-w-0">
           {step === 1 && (
             <section aria-label="Review your order">

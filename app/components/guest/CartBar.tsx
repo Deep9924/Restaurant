@@ -15,7 +15,7 @@ export function CartBar({ cartCount, cartTotal, brand, onReview, subLabel, wide 
 }) {
   return (
     <div className="fixed bottom-0 left-0 right-0 z-40 animate-rise">
-      <div className={`${wide ? "max-w-3xl" : "max-w-md sm:max-w-2xl lg:max-w-5xl"} mx-auto px-3`} style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
+      <div className={`${wide ? "max-w-3xl" : "max-w-md sm:max-w-2xl lg:max-w-6xl xl:max-w-[1280px]"} mx-auto px-3 lg:px-6`} style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
         <button onClick={onReview}
           className="btn-brand w-full bg-stone-900 text-white rounded-2xl pl-5 pr-2.5 py-2.5 shadow-[0_-4px_24px_rgba(28,25,23,0.25)] flex items-center gap-3 text-left transition duration-150 active:scale-[0.99]">
           <span className="flex-1 min-w-0">

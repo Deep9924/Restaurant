@@ -27,7 +27,7 @@ export function KitchenBoard({ state, station, staffName, onStation, onBump, onB
           ))}
         </div>
       </header>
-      <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4 p-4 items-start min-w-0">
+      <div className="grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 p-4 lg:p-5 items-start min-w-0">
         {state.kds.length === 0 && (
           <div className="md:col-span-2 xl:col-span-3 flex flex-col items-center justify-center text-center py-24">
             <div className="w-16 h-16 rounded-full bg-white/5 border border-white/10 text-emerald-400 flex items-center justify-center mb-4"><IconCheck className="w-8 h-8" /></div>
